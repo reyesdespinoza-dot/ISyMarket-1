@@ -1,9 +1,10 @@
-// ISyMarket — CoDIA: recorrido conversacional con turnos reales.
-// Abre directo en la primera pregunta (sin pantalla previa). CoDIA habla (voz local
-// o del navegador), la persona responde por voz o texto, corrige la transcripción y
-// confirma; CoDIA repite lo que entendió antes de avanzar. La clasificación por giro
-// sólo aparece en el resumen, como sugerencia corregible o «pendiente de revisión».
-// Los enlaces de cabecera (Atrás, marca/Menú) se conservan tal cual.
+// ISyMarket — CoDIA: recorrido conversacional con turnos rápidos.
+// Abre directo en la primera pregunta (sin pantalla previa). CoDIA sólo hace las
+// preguntas; la persona responde por voz o texto y decide con [Sí] [Corregir]:
+// «Sí» avanza a la pregunta siguiente; «Corregir» reabre el campo para escribir
+// o volver a hablar, sin que CoDIA repita nada en voz alta. La clasificación por
+// giro sólo aparece en el resumen, como sugerencia corregible o «pendiente de
+// revisión». Los enlaces de cabecera (Atrás, marca/Menú) se conservan tal cual.
 
 import { allCategoryChoices, prohibitedMatch } from "./taxonomy.js";
 import { BUTTON_SIZE_OPTIONS, STYLE_OPTIONS, generateSku, renderLocalPreviewHtml, slugifyStoreName } from "./facil_logic.js";
@@ -38,7 +39,6 @@ import {
   channelOnly,
   classifyGiro,
   classificationLabel,
-  customersEcho,
   isValidCp,
   migrateAnswers,
   migrateQIndex,
@@ -51,21 +51,15 @@ import {
   parseCustomers,
   parseGoals,
   parsePayments,
-  paymentsEcho,
   customerExamples,
   phoneDigits,
   questionSpeech,
   readyForSummary,
   runCreateAttempt,
-  sloganEcho,
   sloganProposal,
-  spokenConfirmation,
   validEmail,
   validPhoneMx,
   validateQuestion,
-  whatEcho,
-  zoneEchoAlt,
-  zoneEchoCp,
   zoneDisplay,
 } from "./descubre_logic.js";
 import { codiaSay, codiaStop, codiaTtsTrack, codiaTrack, codiaVisual, continuousDictation, voiceSupported } from "./voz.js";
@@ -114,10 +108,11 @@ const state = {
   createError: "",
   config: { dev_signup: false },
   proposal: null,
-  // Turnos reales: CoDIA pregunta -> persona responde -> CoDIA repite lo entendido.
-  phase: "asking", // asking | answering | echo
+  // Turnos rápidos: CoDIA pregunta -> persona responde -> [Sí] [Corregir]. Sin eco hablado.
+  phase: "asking", // asking | answering | confirm
   draft: "", // transcripción editable del turno actual
   submode: null, // null | "desired" | "examples" | "channel"
+  confirmText: "", // texto que se va a confirmar (para mostrar en fase confirm)
   examples: [],
   examplePicks: [],
   choiceOverrides: new Map(),
@@ -136,12 +131,6 @@ const DIGIT_WORDS = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "s
 const dictation = continuousDictation({
   onText: (text, { interim }) => {
     clearTimeout(silenceTimer);
-    if (state.phase === "echo") {
-      const choice = spokenConfirmation(text);
-      if (choice) afterSpeech(interim, choice === "yes" ? confirmEcho : correctEcho);
-      else if (text.trim()) afterSpeech(interim, retrySpokenConfirmation);
-      return;
-    }
     const input = $("[data-dz-dictation]");
     if (!input) return;
     const question = WIZARD_QUESTIONS[state.qIndex];
@@ -159,7 +148,9 @@ const dictation = continuousDictation({
     if (transcript) transcript.textContent = input.value || "Tu respuesta aparecerá aquí.";
     const response = input.value.trim();
     if (response && (question.id !== "zone" || isValidCp(response))) {
-      afterSpeech(interim, confirmTranscription);
+      // El dictado llenó el campo: tras la pausa se muestra la transcripción [Sí] [Corregir].
+      if (interim) return;
+      afterSpeech(false, showConfirm);
     }
   },
   onStatus: setVoiceStatus,
@@ -191,10 +182,10 @@ function setVoiceStatus(status) {
 }
 
 function syncDictation() {
-  const echo = state.phase === "echo";
-  const canListen = echo || (state.phase === "answering" && $("[data-dz-dictation]"));
+  // En fase confirm el micrófono queda en pausa: la persona decide con [Sí] [Corregir].
+  const canListen = state.phase === "answering" && $("[data-dz-dictation]");
   if (state.voiceMode === "listen" && state.screen === "q" && canListen && !state.voicePermissionPending && !speaking && !document.hidden) {
-    dictation.listen(`${state.qIndex}:${state.submode || ""}:${state.phase}`, echo ? "" : state.draft);
+    dictation.listen(`${state.qIndex}:${state.submode || ""}:${state.phase}`, state.draft);
   } else {
     clearTimeout(silenceTimer);
     dictation.pause();
@@ -213,10 +204,6 @@ function afterSpeech(interim, action) {
     action();
     syncDictation();
   }, interim ? 2700 : 1900);
-}
-
-function retrySpokenConfirmation() {
-  say("Puedes decir sí, o no, corrijo.", "confirm-help");
 }
 
 async function requestInitialMic() {
@@ -407,16 +394,6 @@ async function askFollowup(text) {
   focusAnswer();
 }
 
-/** CoDIA repite lo que entendió y abre el turno de confirmación al terminar. */
-function echoThen(text) {
-  state.phase = "echo";
-  state.lastEcho = `${text.replace(/\s*¿Así es\?$/, "")} ¿Sí o corrijo?`;
-  state.draft = "";
-  const playback = sayDalia(state.lastEcho);
-  render();
-  return playback;
-}
-
 // ---------- Navegación del recorrido ----------
 
 function advance() {
@@ -444,26 +421,22 @@ function confirmTranscription() {
     if (prohibitedMatch(text)) { state.qError = PROHIBITED_REPLY; render(); return; }
     state.answers.what = text;
     saveProgress();
-    // Sin sugerencias de giro en pantalla: CoDIA confirma con las palabras de la persona.
-    echoThen(whatEcho(text));
+    advance();
     return;
   }
   if (q.id === "slogan") {
     if (text) {
       state.answers.sloganText = text;
-      state.answers.sloganSource = "user";
+      if (state.answers.sloganSource !== "codia") state.answers.sloganSource = "user";
       saveProgress();
-      echoThen(sloganEcho(text));
-    } else {
-      advance(); // opcional: sin eslogan se sigue
     }
+    advance(); // opcional: sin eslogan se sigue
     return;
   }
   if (q.id === "name") {
     state.answers.name = text;
     saveProgress();
-    if (text) echoThen(`Entendí que tu negocio se llama ${text}.`);
-    else advance();
+    advance();
     return;
   }
   if (q.id === "zone") {
@@ -483,8 +456,7 @@ function confirmTranscription() {
     }
     state.answers.payments = selection;
     saveProgress();
-    if (state.answers.payments.length) echoThen(paymentsEcho(state.answers.payments));
-    else advance(); // sin selección: sigue (dato opcional)
+    advance(); // sin selección: sigue (dato opcional)
     return;
   }
   if (q.id === "goals") {
@@ -497,19 +469,79 @@ function confirmTranscription() {
       state.answers.goalsNote = text;
     }
     saveProgress();
-    const goals = (q.options || []).filter(({ id }) => state.answers.goals.includes(id)).map(({ label }) => label.toLowerCase());
-    if (goals.length || text) echoThen(`Entendí que primero quieres ${goals.join(", ") || text}.`);
-    else advance();
+    advance();
     return;
   }
   advance();
+}
+
+/** Turno dictado: la transcripción queda en pantalla para [Sí] / [Corregir]. Sin voz. */
+function showConfirm() {
+  const q = WIZARD_QUESTIONS[state.qIndex];
+  const text = String(state.draft || "").trim();
+  state.qError = "";
+  if (q.id === "what") {
+    if (text.length < 2) return;
+    if (prohibitedMatch(text)) { state.qError = PROHIBITED_REPLY; render(); return; }
+  }
+  if (q.id === "zone") { confirmZone(text); return; }
+  if (q.id === "customers") { confirmCustomers(text); return; }
+  if (q.id === "payments") {
+    const selection = selectedChoices(q);
+    if (text && !parsePayments(text) && !selection.length) return;
+    state.confirmText = selection.map((id) => q.options.find((o) => o.id === id)?.label || id).join(", ");
+    state.phase = "confirm";
+    render();
+    return;
+  }
+  if (q.id === "goals") {
+    const labels = (q.options || []).filter(({ id }) => state.answers.goals.includes(id)).map(({ label }) => label);
+    const parts = [labels.join(", "), text || state.answers.goalsNote].filter(Boolean);
+    if (!parts.length) return;
+    state.confirmText = parts.join(" · ");
+    state.phase = "confirm";
+    render();
+    return;
+  }
+  if (!text) return;
+  state.confirmText = text;
+  state.phase = "confirm";
+  render();
+}
+
+/** Confirma el turno y avanza (botón Sí). CoDIA no repite nada: pasa a la pregunta siguiente. */
+function confirmYes() {
+  const q = WIZARD_QUESTIONS[state.qIndex];
+  const text = String(state.confirmText || state.draft || "").trim();
+
+  if (q.id === "what") {
+    state.answers.what = text;
+  } else if (q.id === "slogan") {
+    state.answers.sloganText = text;
+    if (state.answers.sloganSource !== "codia") state.answers.sloganSource = "user";
+  } else if (q.id === "name") {
+    state.answers.name = text;
+  } else if (q.id === "payments") {
+    state.answers.payments = selectedChoices(q);
+  }
+  // zone y customers ya quedaron guardados por confirmZone/confirmCustomers.
+  saveProgress();
+  advance();
+}
+
+/** Vuelve a modo edición para corregir (botón Corregir). */
+function confirmCorrect() {
+  state.phase = "answering";
+  state.qError = "";
+  render();
+  focusAnswer();
 }
 
 /** Zona: CP con cinco dígitos; si el catálogo no lo resuelve, corrección o alternativa. */
 async function confirmZone(text) {
   const cp = parseCp(text);
   if (!cp) {
-    state.qError = isValidCp(text) ? "Confirma el código postal tocando «Sí»." : "Dame el código postal con sus cinco dígitos.";
+    state.qError = isValidCp(text) ? "Confirma el código postal." : "Dame el código postal con sus cinco dígitos.";
     render();
     return;
   }
@@ -520,18 +552,19 @@ async function confirmZone(text) {
     hit = await api("GET", `/v1/cp/${cp}`, undefined, null);
   } catch (e) {
     if (e?.status === 404) {
-      state.qError = "Ese código postal no está en el catálogo oficial de SEPOMEX. Revísalo o elige tu estado y municipio.";
+      state.qError = "Ese código postal no está en el catálogo oficial. Revísalo o elige tu estado y municipio.";
       render();
       return;
     }
-    // Sin servidor (o sin red): alternativa honesta, sin inventar lugares.
     state.qError = "No pude consultar el catálogo ahora. Elige tu estado y municipio.";
     openAltZone();
     return;
   }
   state.answers.zone = { cp, municipio: hit.municipio, estado: hit.estado };
+  state.confirmText = `${cp} — ${hit.municipio}, ${hit.estado}`;
+  state.phase = "confirm";
   saveProgress();
-  echoThen(zoneEchoCp(cp, hit.municipio, hit.estado));
+  render();
 }
 
 /** «No sé mi código postal»: estado + municipio, sólo aquí. */
@@ -539,15 +572,17 @@ function openAltZone() {
   state.submode = "altzone";
   state.draft = "";
   state.zoneSelection = savedZoneSelection();
-  askFollowup("¿No lo sabes? Elige tu estado y tu municipio.");
+  askFollowup("Elige tu estado y tu municipio.");
 }
 
 function confirmAltZone() {
   const zone = zoneFromSelection(state.zoneSelection);
   if (!zone) return;
   state.answers.zone = zone;
+  state.confirmText = `${zone.municipio}, ${zone.estado}`;
+  state.phase = "confirm";
   saveProgress();
-  echoThen(zoneEchoAlt(zone.municipio, zone.estado));
+  render();
 }
 
 /** Clientes: turno abierto, público deseado, «no sé» con ejemplos, canales aparte. */
@@ -559,18 +594,22 @@ function confirmCustomers(text) {
     if (!combined) { state.qError = "Toca los ejemplos que te sirvan o escribe el tuyo."; render(); return; }
     state.answers.customersText = combined;
     state.answers.customersDesired = false;
-    saveProgress();
+    state.confirmText = combined;
+    state.phase = "confirm";
     state.submode = null;
-    echoThen(customersEcho(combined));
+    saveProgress();
+    render();
     return;
   }
   if (state.submode === "desired") {
-    if (!text) { state.qError = "Cuéntame a quién te gustaría llegar, o sáltalo con «Continuar»."; render(); return; }
+    if (!text) { state.qError = "Cuéntame a quién te gustaría llegar, o sáltalo."; render(); return; }
     state.answers.customersText = text;
     state.answers.customersDesired = true;
-    saveProgress();
+    state.confirmText = text;
+    state.phase = "confirm";
     state.submode = null;
-    echoThen(customersEcho(text, true));
+    saveProgress();
+    render();
     return;
   }
   if (state.choiceOverrides.size) {
@@ -582,7 +621,6 @@ function confirmCustomers(text) {
   if (!text) { advance(); return; }
   const channel = channelOnly(text);
   if (channel) {
-    // WhatsApp y Facebook son canales, no tipos de cliente: CoDIA aclara.
     state.answers.customersText = text;
     saveProgress();
     state.submode = "channel";
@@ -606,33 +644,14 @@ function confirmCustomers(text) {
     state.examples = customerExamples(state.answers.what);
     state.examplePicks = [];
     state.draft = "";
-    askFollowup("No pasa nada. Te doy ideas parecidas a lo que ofreces: toca las que te sirvan o escribe otra.");
+    askFollowup("Toca las ideas que te sirvan o escribe otra.");
     return;
   }
   state.answers.customersText = text;
   state.answers.customersDesired = false;
+  state.confirmText = text;
+  state.phase = "confirm";
   saveProgress();
-  echoThen(customersEcho(text));
-}
-
-function confirmEcho() {
-  // «Sí, así es»: el turno quedó confirmado.
-  state.phase = "answering";
-  advance();
-}
-
-function correctEcho() {
-  state.phase = "answering";
-  const q = WIZARD_QUESTIONS[state.qIndex];
-  state.choiceOverrides.clear();
-  if (state.voiceMode === "listen") {
-    state.draft = "";
-    if (q.id === "payments") state.answers.payments = [];
-    if (q.id === "goals") state.answers.goals = [];
-    say("Va, dímelo de nuevo.", "correction");
-  } else {
-    state.draft = q.id === "customers" ? state.answers.customersText || "" : draftFor(q);
-  }
   render();
 }
 
@@ -1079,8 +1098,6 @@ function replayQuestion(q) {
   if (state.phase === "asking") {
     if (state.followup) askFollowup(state.followup);
     else askCurrent();
-  } else if (state.phase === "echo" && state.lastEcho) {
-    sayDalia(state.lastEcho);
   } else if (state.followup) {
     sayDalia(state.followup);
   } else {
@@ -1276,7 +1293,7 @@ function renderQuestion() {
       h("button", { hidden: silent, class: "dz-hear", type: "button", "aria-label": "Volver a escuchar", title: "Volver a escuchar", onclick: () => replayQuestion(q) },
         h("span", { "aria-hidden": "true" }, "🔊"))));
   if (state.phase === "asking" && !state.followup) panel.append(h("p", { class: "dz-qhelp" }, q.help));
-  if (state.phase === "echo") panel.append(renderEcho());
+  if (state.phase === "confirm") panel.append(renderConfirm());
   else if (state.phase === "answering") panel.append(renderAnswer(q, a));
   else panel.append(waitingAnswer(q, a)); // Nodo 9: campo anticipado mientras CoDIA pregunta
   if (state.voiceError) panel.append(h("p", { class: "dz-qerror", role: "status" }, state.voiceError));
@@ -1288,13 +1305,15 @@ function renderQuestion() {
   $("#dz-app").replaceChildren(wrap);
 }
 
-function renderEcho() {
+/** Confirmación visual del turno: CoDIA no repite nada en voz alta; la persona
+ *  lee la transcripción y decide con [Sí] [Corregir]. Sin voz extra. */
+function renderConfirm() {
   const box = h("div", { class: "dz-echo" });
-  box.append(h("p", { class: "dz-echo-text" }, state.lastEcho || ""));
-  if (state.voiceMode === "listen") box.append(h("p", { class: "dz-transcribe-note" }, "Di «sí» o «no, corrijo»."));
+  box.append(h("p", { class: "dz-echo-text" }, state.confirmText || state.draft || ""));
+  box.append(h("p", { class: "dz-transcribe-note" }, "¿Se transcribió bien tu respuesta?"));
   box.append(h("div", { class: "dz-echo-actions" },
-    h("button", { class: "btn primary", type: "button", onclick: confirmEcho }, "Sí"),
-    h("button", { class: "btn ghost", type: "button", onclick: correctEcho }, "Corrijo"),
+    h("button", { class: "btn primary", type: "button", id: "dz-yes", onclick: confirmYes }, "Sí"),
+    h("button", { class: "btn ghost", type: "button", onclick: confirmCorrect }, "Corregir"),
   ));
   return box;
 }
@@ -1373,8 +1392,10 @@ function renderAnswer(q, a) {
             state.draft = sug;
             state.answers.sloganText = sug;
             state.answers.sloganSource = "codia";
+            state.confirmText = sug;
+            state.phase = "confirm";
             saveProgress();
-            echoThen(sloganEcho(sug));
+            render();
           },
         }, "Sugiéreme uno"),
       ));

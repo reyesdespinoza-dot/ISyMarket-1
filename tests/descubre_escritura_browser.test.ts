@@ -6,7 +6,7 @@ import { harness } from "./helpers";
 
 /*
  * CoDIA /descubre — QA aislado de los nodos 6 y 9 del plan de frontend, más la
- * confirmación por voz simulada del nodo 12.
+ * revisión visual de la transcripción (nodo 12, modelo rápido).
  * Móvil de referencia: 320 y 390 px. Camera/headless: SIN micrófono físico y
  * SIN audio real; la voz es siempre simulada por la prueba:
  *
@@ -14,16 +14,18 @@ import { harness } from "./helpers";
  *     .wav abortadas. Un observador de mutaciones «testigo» instalado en la
  *     página captura (sin carreras) que la respuesta se anticipa deshabilitada
  *     junto a la pregunta y queda usable <300 ms después de verse la pregunta.
- *     Luego escribir + confirmar avanza igual que por voz.
+ *     Luego escribir + confirmar avanza directo (el texto ya lo escribió la
+ *     persona: no hay transcripción que revisar).
  *   · Nodo 9 / pregunta sonando: síntesis estancada (onstart pero nunca onend)
  *     mantiene la fase «asking»: «Escribir sin esperar» es visible, corta la
  *     espera en <300 ms, habilita y enfoca el campo, y los controles manuales
  *     quedan intactos.
  *   · Nodos 6 y 12 / dictado simulado: reconocedor falso controlado por la
  *     prueba (jamás micrófono), síntesis que termina sola. La transcripción
- *     vive con aria-live="polite"; el eco se confirma POR VOZ tras la pausa
- *     del dictado, con variantes de sí/no y corrección SIN tocar la pantalla;
- *     los botones manuales («Sí» / «Corrijo») siguen presentes y usables.
+ *     vive con aria-live="polite"; tras la pausa del dictado aparece la
+ *     revisión visual [Sí] / [Corregir] — CoDIA NO repite nada en voz alta ni
+ *     escucha en esa fase; «Sí» avanza y «Corregir» reabre el turno para
+ *     escribir o volver a hablar.
  *
  * Lo que aquí NO se puede probar (sin teléfono físico, sin micrófono real ni
  * lector de pantalla) se documenta en work/codia-escritura-qa/RESULTADO.md.
@@ -144,16 +146,11 @@ test("Nodo 9: con audio bloqueado el campo anticipado queda usable <300 ms y esc
         const field = page.locator("[data-dz-dictation]");
         expect(await field.isEnabled()).toBe(true); // y sigue ahí, sin esperas
 
-        // Escribir y confirmar avanza igual que por voz: eco + «Sí» → pregunta 2.
+        // Escribir y confirmar avanza directo: el texto ya lo escribió la persona,
+        // no hay transcripción que revisar (sin [Sí]/[Corregir] → pregunta 2).
         await field.fill("Imprenta de lonas");
         await field.press("Enter");
-        await page.locator(".dz-echo").waitFor();
-        expect(await page.locator(".dz-echo-text").textContent()).toContain("Imprenta de lonas");
-        const manual = page.locator(".dz-echo-actions .btn");
-        expect(await manual.count()).toBe(2);
-        expect(await manual.first().isEnabled()).toBe(true); // «Sí» manual sigue ahí
-        if (vw === 390) await page.screenshot({ path: `${OUT}/escritura-bloqueo-eco-390px.png` });
-        await manual.first().click();
+        if (vw === 390) await page.screenshot({ path: `${OUT}/escritura-bloqueo-390px.png` });
         await page.locator("#dz-question").filter({ hasText: "eslogan" }).waitFor();
         await context.close();
       }
@@ -214,16 +211,9 @@ test("Nodo 9: con audio bloqueado el campo anticipado queda usable <300 ms y esc
         expect(await mic.textContent()).toBe("Hablar");
         expect(await mic.isEnabled()).toBe(true);
 
-        // Escribir + confirmar manual llega a la pregunta 2 igual que por voz.
+        // Escribir + confirmar manual llega a la pregunta 2 directo (sin revisión).
         await field.fill("Servicio de impresión de lonas");
         await field.press("Enter");
-        await page.locator(".dz-echo").waitFor();
-        expect(await page.locator(".dz-echo-text").textContent()).toContain("impresión de lonas");
-        const manual = page.locator(".dz-echo-actions .btn");
-        expect(await manual.count()).toBe(2);
-        expect(await manual.first().isEnabled()).toBe(true);
-        expect(await manual.nth(1).isEnabled()).toBe(true);
-        await manual.first().click();
         await page.locator("#dz-question").filter({ hasText: "eslogan" }).waitFor();
         await context.close();
       }
@@ -235,7 +225,7 @@ test("Nodo 9: con audio bloqueado el campo anticipado queda usable <300 ms y esc
   }
 }, 150_000);
 
-test("Nodos 6 y 12 (dictado simulado, sin tocar la pantalla): transcripción aria-live polite, eco confirmado por voz, variantes de sí/no y corrección", async () => {
+test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisión visual [Sí]/[Corregir] tras la pausa, sin confirmación por voz", async () => {
   const h = harness(undefined, { webDir: `${import.meta.dir}/../src/web` });
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: h.app });
   const browser = await chromium.launch({ executablePath: CHROME });
@@ -248,17 +238,17 @@ test("Nodos 6 y 12 (dictado simulado, sin tocar la pantalla): transcripción ari
     await abortWavs(page);
 
     const title = () => page.locator("#dz-question");
-    const echoText = async () => {
+    const confirmText = async () => {
       const t = await page.locator(".dz-echo-text").textContent();
-      expect(t).not.toBeNull(); // el eco debe existir cuando esto se consulta
+      expect(t).not.toBeNull(); // la transcripción debe existir cuando esto se consulta
       return t as string;
     };
-    type Phase = "answering" | "echo";
+    type Phase = "answering" | "confirm";
 
     /** Dictado simulado: espera el turno de ESA fase con su reconocedor ya
      *  ARMADO (tras la pausa/corrección el REC se rearma unos ms después de
-     *  cambiar la fase; hablar antes de eso se descarta) y habla; sin pulsar
-     *  nada en pantalla. */
+     *  cambiar la fase; hablar antes de eso se descarta) y habla. Sólo en
+     *  answering: en confirm el micrófono queda en pausa y se decide por toque. */
     const dictate = async (text: string, phase: Phase) => {
       await page.locator(`[data-phase="${phase}"]`).waitFor();
       await page.waitForFunction((p) => {
@@ -268,9 +258,10 @@ test("Nodos 6 y 12 (dictado simulado, sin tocar la pantalla): transcripción ari
       const delivered = await page.evaluate((t) => (window as any).__dictate(t), text);
       expect(delivered).toBe(true); // habló al REC activo, no a uno pausado
     };
-    /** Los controles manuales no desaparecen: «Sí» y «Corrijo»
-     *  habilitados, y el micrófono sigue armado («Detener»). */
-    const manualIntact = async () => {
+    /** Tras la pausa del dictado llega la revisión visual: la transcripción con
+     *  [Sí] [Corregir] habilitados y el micrófono en pausa (modo «Detener»). */
+    const reviewShown = async () => {
+      await page.locator('[data-phase="confirm"]').waitFor();
       const manual = page.locator(".dz-echo-actions .btn");
       expect(await manual.count()).toBe(2);
       expect(await manual.first().isEnabled()).toBe(true);
@@ -286,36 +277,31 @@ test("Nodos 6 y 12 (dictado simulado, sin tocar la pantalla): transcripción ari
     expect(await page.locator("[data-dz-transcript]").getAttribute("aria-live")).toBe("polite");
     await dictate("Servicio de impresión de lonas", "answering");
     expect(await page.locator("[data-dz-transcript]").textContent()).toContain("impresión de lonas");
-    await page.locator('[data-phase="echo"]').waitFor(); // tras la pausa del dictado, el eco llega solo
-    expect(await echoText()).toContain("impresión de lonas");
-    await manualIntact();
-    await page.screenshot({ path: `${OUT}/voz-simulada-q1-eco-390px.png` });
-
-    // Variante hablada de «sí»: avanza a la pregunta 2 sin tocar la pantalla.
-    await dictate("sí, así es", "echo");
+    await reviewShown(); // tras la pausa del dictado, la revisión [Sí]/[Corregir] llega sola
+    expect(await confirmText()).toContain("impresión de lonas");
+    await page.screenshot({ path: `${OUT}/voz-simulada-q1-confirmar-390px.png` });
+    await page.locator("#dz-yes").click();
     await title().filter({ hasText: "eslogan" }).waitFor();
     await page.locator('[data-phase="answering"]').waitFor();
 
-    // Q2 eslogan: dictar, eco y otra variante de sí («correcto»).
+    // Q2 eslogan: dictar, revisar y confirmar con «Sí».
     await dictate("Calidad que se nota", "answering");
-    await page.locator('[data-phase="echo"]').waitFor();
-    await dictate("correcto", "echo");
+    await reviewShown();
+    await page.locator("#dz-yes").click();
     await title().filter({ hasText: "¿Cómo se llama tu negocio?" }).waitFor();
     await page.locator('[data-phase="answering"]').waitFor();
 
-    // Q3 nombre: variante de NO («no está bien») corrige el eco por voz…
+    // Q3 nombre: «Corregir» reabre el turno para re-decirlo (el micrófono se rearma)…
     await dictate("Ferretería El Tornillo", "answering");
-    await page.locator('[data-phase="echo"]').waitFor();
-    expect(await echoText()).toContain("Ferretería El Tornillo");
-    await manualIntact();
-    await dictate("no está bien", "echo");
+    await reviewShown();
+    expect(await confirmText()).toContain("Ferretería El Tornillo");
+    await page.locator(".dz-echo-actions .btn", { hasText: "Corregir" }).click();
     await page.locator('[data-phase="answering"]').waitFor();
-    expect(await page.locator("[data-dz-transcript]").textContent()).toContain("Tu respuesta aparecerá aquí."); // turno limpio para re-decirlo
     await dictate("Tornillería Buen Paso", "answering");
-    await page.locator('[data-phase="echo"]').waitFor();
-    expect(await echoText()).toContain("Tornillería Buen Paso");
-    // …y otra variante de sí («dale») lo confirma.
-    await dictate("dale", "echo");
+    await reviewShown();
+    expect(await confirmText()).toContain("Tornillería Buen Paso");
+    // …y «Sí» lo confirma.
+    await page.locator("#dz-yes").click();
     await title().filter({ hasText: "código postal" }).waitFor();
     await page.locator('[data-phase="answering"]').waitFor();
 
@@ -323,32 +309,29 @@ test("Nodos 6 y 12 (dictado simulado, sin tocar la pantalla): transcripción ari
     // catálogo SEPOMEX real del servidor de pruebas).
     await dictate("cero seis cero cero cero", "answering");
     expect(await page.locator("[data-dz-transcript]").textContent()).toContain("06000");
-    await page.locator('[data-phase="echo"]').waitFor();
-    expect(await echoText()).toContain("06000");
-    expect(await echoText()).toContain("Cuauhtémoc");
-    await page.screenshot({ path: `${OUT}/voz-simulada-q4-eco-zona-390px.png` });
-    await dictate("así es", "echo");
+    await reviewShown();
+    expect(await confirmText()).toContain("06000");
+    expect(await confirmText()).toContain("Cuauhtémoc");
+    await page.screenshot({ path: `${OUT}/voz-simulada-q4-confirmar-zona-390px.png` });
+    await page.locator("#dz-yes").click();
 
     // Sin pausa: tras confirmar la zona llega directa la pregunta de clientes.
     await title().filter({ hasText: "¿Quién te compra normalmente?" }).waitFor();
     await page.locator('[data-phase="answering"]').waitFor();
     await dictate("vecinos de mi zona", "answering");
-    await page.locator('[data-phase="echo"]').waitFor();
-    expect((await echoText()).toLowerCase()).toContain("vecinos");
-    await manualIntact();
-    await dictate("claro", "echo"); // variante de sí
+    await reviewShown();
+    expect((await confirmText()).toLowerCase()).toContain("vecinos");
+    await page.locator("#dz-yes").click();
     await title().filter({ hasText: "¿Cómo te pagan hoy?" }).waitFor();
     await page.locator('[data-phase="answering"]').waitFor();
 
-    // Q6 pagos: dicta métodos, el eco los repite («…en efectivo y con CoDi») y
-    // «afirmativo» confirma.
+    // Q6 pagos: dicta métodos, la revisión los muestra («efectivo, CoDi») y «Sí» confirma.
     await dictate("efectivo y códi", "answering");
-    await page.locator('[data-phase="echo"]').waitFor();
-    const payEcho = (await echoText()).toLowerCase();
-    expect(payEcho).toContain("efectivo");
-    expect(payEcho).toContain("codi");
-    await manualIntact();
-    await dictate("afirmativo", "echo");
+    await reviewShown();
+    const payReview = (await confirmText()).toLowerCase();
+    expect(payReview).toContain("efectivo");
+    expect(payReview).toContain("codi");
+    await page.locator("#dz-yes").click();
     await title().filter({ hasText: "¿Qué te gustaría lograr primero?" }).waitFor();
 
     await context.close();
@@ -364,11 +347,10 @@ test("Nodos 6 y 12 (dictado simulado, sin tocar la pantalla): transcripción ari
     expect(await p320.locator("[data-dz-transcript]").getAttribute("aria-live")).toBe("polite");
     await p320.waitForFunction(() => Boolean((window as any).__activeRec));
     await p320.evaluate(() => (window as any).__dictate("Tacos al pastor"));
-    await p320.locator('[data-phase="echo"]').waitFor();
+    await p320.locator('[data-phase="confirm"]').waitFor();
     expect(await p320.locator(".dz-echo-text").textContent()).toContain("Tacos al pastor");
-    await p320.screenshot({ path: `${OUT}/voz-simulada-q1-eco-320px.png` });
-    await p320.waitForFunction(() => Boolean((window as any).__activeRec) && document.querySelector(".dz-qwrap")?.getAttribute("data-phase") === "echo");
-    await p320.evaluate(() => (window as any).__dictate("sí, así es"));
+    await p320.screenshot({ path: `${OUT}/voz-simulada-q1-confirmar-320px.png` });
+    await p320.locator("#dz-yes").click();
     await p320.locator("#dz-question").filter({ hasText: "eslogan" }).waitFor();
     await c320.close();
   } finally {
