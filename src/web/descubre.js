@@ -529,10 +529,13 @@ function confirmYes() {
   advance();
 }
 
-/** Vuelve a modo edición para corregir (botón Corregir). */
+/** Vuelve a modo edición para corregir (botón Corregir): borra lo capturado
+ *  para poder volver a hablar (o escribir) desde cero. Sin voz de la IA. */
 function confirmCorrect() {
   state.phase = "answering";
   state.qError = "";
+  state.draft = "";
+  state.confirmText = "";
   render();
   focusAnswer();
 }
