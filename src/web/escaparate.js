@@ -87,14 +87,17 @@ export const MARKET_COVER_ART = Object.freeze({
   "mercado-antigua": "Tienda antigua",
   "mercado-clasica": "Tienda clásica",
 });
+export const STYLE_COVER_ART = "fachada-del-estilo";
 export const COVER_ART = Object.freeze({
   ...MARKET_COVER_ART,
+  [STYLE_COVER_ART]: "Fachada del estilo",
   shop: "Local", coffee: "Café", garden: "Flores", tacos: "Tacos", orbit: "Discos",
 });
 export function marketCoverUrl(choice) {
   return Object.hasOwn(MARKET_COVERS, choice) ? MARKET_COVERS[choice] : "";
 }
 export function paperPrint(theme, subject="", choice="") {
+  if (choice === STYLE_COVER_ART) return styleStorefrontPrint(theme);
   const cover = marketCoverUrl(choice);
   if (cover) return `<img class="local-print" src="${cover}" alt="">`;
   const key = typeof choice === "string" && Object.hasOwn(COVER_ART, choice) ? choice : printKey(theme,subject);

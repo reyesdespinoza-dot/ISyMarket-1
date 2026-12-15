@@ -1,4 +1,4 @@
-import { COVER_ART, MARKET_COVER_ART, marketCoverUrl, styleStorefrontPrint } from "./escaparate.js";
+import { COVER_ART, MARKET_COVER_ART, STYLE_COVER_ART, marketCoverUrl, styleStorefrontPrint } from "./escaparate.js";
 // CoDIA en las fotos del perfil: la misma IA de las fotos de producto
 // (la red la dispara el clic del comerciante; el canvas nunca llama a IA).
 import { assistProductPhoto, applyAssistMaskToCanvas, previewDataUrl } from "./product_photo_assist.js";
@@ -425,24 +425,30 @@ function setSaveStatus(mode, text) {
 const compactPreview = matchMedia("(max-width: 980px)");
 compactPreview.addEventListener("change", () => schedulePreview());
 let previewEpoch = 0;
+function storefrontDraft() {
+  const draft = state.draft;
+  return !state.editMode && !draft.cover_art ? { ...draft, cover_art: STYLE_COVER_ART } : draft;
+}
+
 async function updatePreview() {
   const frame = $("#live-preview-frame");
   if (!frame) return;
   const epoch = ++previewEpoch;
   const titleEl = $("#preview-title");
   if (titleEl) titleEl.textContent = state.draft.name?.trim() ? `Vista previa · ${state.draft.name.trim()}` : "Así se ve tu página";
+  const draft = storefrontDraft();
   let html;
   try {
     if (state.config.browser_demo && state.siteId && localStorage.getItem("ism.pages.editor.v1." + state.siteId)) {
       const { previewDraft } = await import("./pages_editor.js");
       if (epoch !== previewEpoch) return;
-      html = previewDraft({ id: state.siteId, slug: state.slug, spec: state.draft, products: state.draft.products });
+      html = previewDraft({ id: state.siteId, slug: state.slug, spec: draft, products: draft.products });
     }
   } catch {
     if (epoch !== previewEpoch) return;
     toast("No se pudo cargar el diseño guardado. Abre el editor visual para revisarlo.");
   }
-  html ??= renderLocalPreviewHtml(state.draft);
+  html ??= renderLocalPreviewHtml(draft);
   if (!state.editMode && compactPreview.matches) {
     html = html.replace("</head>", `<style>
       .wrap{padding-top:8px}
@@ -521,13 +527,15 @@ async function syncToServerNow({ createIfMissing = false } = {}) {
   setSaveStatus("saving", "Guardando…");
   try {
     const style = STYLE_OPTIONS.find((s) => s.id === state.draft.theme) || STYLE_OPTIONS[0];
+    const coverArt = storefrontDraft().cover_art || "";
+    const hasCoverArt = coverArt === STYLE_COVER_ART ? state.config.style_cover_art
+      : !marketCoverUrl(coverArt) || state.config.market_cover_art;
     const specPayload = {
       name: name.slice(0, 80),
       tagline: (state.draft.tagline.trim() || "Pedidos en línea").slice(0, 140),
       about: state.draft.about.trim().slice(0, 800),
       theme: style.id,
-      cover_art: marketCoverUrl(state.draft.cover_art) && !state.config.market_cover_art
-        ? "" : state.draft.cover_art || "",
+      cover_art: hasCoverArt ? coverArt : "",
       business_giro: (state.draft.business_giro || "").trim(),
       accent: state.draft.accent || "#0f766e",
       palette: {
@@ -1052,7 +1060,7 @@ function downloadPrintableQrPoster(storeName, storeUrl) {
 }
 
 function downloadOfflineHtml() {
-  const html = renderLocalPreviewHtml(state.draft);
+  const html = renderLocalPreviewHtml(storefrontDraft());
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -2248,6 +2256,14 @@ function renderStep2() {
           }, h("img", { alt: "", src: marketCoverUrl(key), loading: "lazy" }), h("span", {}, label)),
         ),
       ),
+      d.cover_art && d.cover_art !== STYLE_COVER_ART && !d.cover_url ? h("button", {
+        type: "button", class: "text-action", onclick: () => {
+          pushUndoSnapshot();
+          d.cover_art = STYLE_COVER_ART;
+          scheduleServerSync();
+          renderAll();
+        },
+      }, "Usar ilustración del estilo") : null,
       !state.config.market_cover_art ? h("span", { class: "field-help" }, "Estas portadas estarán disponibles al actualizar el servidor.")
         : d.cover_url ? h("span", { class: "field-help" }, "Tu foto de portada está visible. Si la quitas, se verá la ilustración elegida.") : null,
     ),
@@ -3968,9 +3984,6 @@ async function boot() {
   try {
     state.config = await api("GET", "/v1/config", undefined, null);
   } catch {}
-  if (state.config.market_cover_art && !resumeDraft && !state.siteId && !state.editMode && !state.draft.cover_art) {
-    state.draft.cover_art = "mercado-local";
-  }
 
   // Privacidad de la demo estática: descarta metadatos bancarios previos (titular,
   // terminación CLABE, ID Pey) que el borrador local haya arrastrado de versiones
