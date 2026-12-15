@@ -738,7 +738,7 @@ function loadBrowse() {
  * siempre el inicio. */
 function browseNavigation() {
   return h("nav", { class: "section-navigation", "aria-label": "Navegación de sección" },
-    h("button", { type: "button", class: "ghost", onclick: () => { if (browseCategory) { browseCategory = null; route("stores"); } else if (browseKind) { browseKind = null; route("stores"); } else route("market"); }, "aria-label": "Atrás" }, "← Atrás"),
+    h("button", { type: "button", class: "ghost", onclick: () => { if (browseCategory) { browseCategory = null; route("stores"); } else if (browseKind) { browseKind = null; browseQuery = ""; route("stores"); } else route("market"); }, "aria-label": "Atrás" }, "← Atrás"),
     h("button", { type: "button", class: "ghost", onclick: () => route("market"), "aria-label": "Volver al menú" }, "Menú"));
 }
 
@@ -749,7 +749,46 @@ async function browseStores() {
   const { stores, fromSavedAccounts } = await loadStoreDirectory();
   if (version !== routeVersion) return;
   // Paso 1: elegir el tipo (Producto/Servicio). Sin tipo elegido todavía no se lista nada.
+  // Excepción: si ya hay un texto de búsqueda (viene de la barra), mostrar resultados
+  // en ambos tipos para no perder lo que la persona pidió.
   if (!browseKind || !BROWSE_KINDS[browseKind]) {
+    if (browseQuery && browseQuery.trim()) {
+      browseKind = null; browseCategory = null;
+      saveBrowse();
+      const q = normalizeStoreName(browseQuery);
+      const matched = stores.filter((s) => matchesBrowseQuery(s, q));
+      const filterInput = h("input", { type: "search", class: "store-filter-input", placeholder: "Ej.: tacos", "aria-label": "Filtrar tiendas por nombre", value: browseQuery, enterkeyhint: "search", autocomplete: "off" });
+      const clearBtn = h("button", { type: "button", class: "ghost store-filter-clear", "aria-label": "Limpiar el filtro", hidden: !browseQuery,
+        onclick: () => { filterInput.value = ""; browseQuery = ""; saveBrowse(); clearBtn.hidden = true; route("stores"); } }, icon("x"));
+      const listHost = h("div", { class: "store-browse-list" });
+      const cardListAll = (list) => h("ul", { class: "store-directory" }, list.flatMap(({ name, tagline, order_url, logo_url }) => {
+        const href = internalDestination(order_url);
+        if (!href) return [];
+        const logo = previewableImage(logo_url || "")
+          ? h("img", { class: "store-directory-photo", src: logo_url, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
+          : h("span", { class: "store-directory-icon", "aria-hidden": "true" }, icon("store"));
+        return [h("li", {},
+          h("a", { class: "store-directory-link", href },
+            logo,
+            h("div", {}, h("h2", {}, name), tagline ? h("p", {}, tagline) : null),
+            icon("arrow", "sm")))];
+      }));
+      const renderAll = () => {
+        const qq = normalizeStoreName(browseQuery);
+        const list = qq ? stores.filter((s) => matchesBrowseQuery(s, qq)) : stores;
+        fill(listHost, list.length ? cardListAll(list) : h("div", { class: "empty" }, h("b", {}, "Ninguna tienda coincide con eso")));
+      };
+      filterInput.addEventListener("input", () => { browseQuery = filterInput.value; clearBtn.hidden = !browseQuery; saveBrowse(); renderAll(); });
+      renderAll();
+      return page(browseNavigation(),
+        h("div", { class: "page-head" }, h("h1", {}, "Comprar"),
+          h("p", {}, `Resultados para «${browseQuery.trim()}». Puedes afinar por tipo.`)),
+        h("div", { class: "store-browse-toggle", role: "group", "aria-label": "Tipo de compra" },
+          Object.entries(BROWSE_KINDS).map(([value, m]) =>
+            h("button", { type: "button", class: "store-browse-toggle-btn", "aria-pressed": "false", onclick: () => { browseKind = value; browseCategory = null; route("stores"); } }, m.label))),
+        h("div", { class: "store-browse-filter" }, filterInput, clearBtn),
+        listHost);
+    }
     browseKind = null; browseCategory = null; browseQuery = "";
     saveBrowse(); // llegar al paso 1 también actualiza lo que recuerda la pestaña
     return page(browseNavigation(),
