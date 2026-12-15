@@ -263,9 +263,9 @@ function downloadTemplate(h) {
   }
 }
 
-function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, fill, uploadPhoto, confirmDialog, fmtMoney, aiConfigured, toast }) {
+function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, fill, uploadPhoto, confirmDialog, fmtMoney, aiConfigured, toast, fixedKind }) {
   const freshRow = () => ({ sku: `LOTE-${crypto.randomUUID().slice(0, 18).toUpperCase()}`, name: "", price: "",
-    category: "", description: "", kind: "PRODUCT", files: [] });
+    category: "", description: "", kind: fixedKind ?? "PRODUCT", files: [] });
   const rows = [freshRow()];
   let expanded = rows[0];
   const group = `lote-${siteId}-${crypto.randomUUID()}`;
@@ -377,7 +377,7 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
       const summary = h("summary", {}, caption());
       nameInput.addEventListener("input", () => { summary.textContent = caption(); });
       const item = h("fieldset", { class: "batch-item", "aria-label": `Publicación ${i + 1}` },
-        name, h("label", { class: "batch-label" }, "Tipo", kind), price, category, description,
+        name, fixedKind ? null : h("label", { class: "batch-label" }, "Tipo", kind), price, category, description,
         h("label", { class: "batch-label" }, count, picker), photoList, help, advice,
         rows.length > 1 ? h("button", { type: "button", class: "ghost", onclick: () => {
           rows.splice(i, 1);
@@ -433,7 +433,7 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
             if (!uploads.has(file)) uploads.set(file, await uploadPhoto(file));
             images.push(uploads.get(file));
           }
-          products.push({ sku: row.sku, name: row.name.trim(), price_cents: priceCents(row.price), kind: row.kind,
+          products.push({ sku: row.sku, name: row.name.trim(), price_cents: priceCents(row.price), kind: row.kind, shippable: row.kind !== "SERVICE",
             description: row.description.trim(), category: row.category.trim(), image_url: images[0] ?? "", image_urls: images });
         }
         attempt = { products, key: `lote-${crypto.randomUUID()}` };
@@ -462,7 +462,7 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
 
   paint();
   return h("div", { class: "batch-catalog" }, h("p", { class: "meta" },
-    "Agrega hasta 10 productos o servicios, con hasta 10 fotos por publicación."),
+    `Agrega hasta 10 ${fixedKind === "SERVICE" ? "servicios" : fixedKind === "PRODUCT" ? "productos" : "productos o servicios"}, con hasta 10 fotos por publicación.`),
     fields, save, status);
 }
 
@@ -533,8 +533,8 @@ export function catalogImportBlock(deps) {
         h("li", {}, "Claves y códigos de barras ", h("b", {}, "conservan los ceros iniciales"), " (en Excel, esas celdas como Texto)."))),
     h("p", { class: "meta", style: "margin:0" }, "Se validan precios, existencia y códigos de barras; nada se inventa."));
 
-  const panel = h("div", { class: "cargar-panel", hidden: true, id: "cargar-panel" },
-    deps.uploadPhoto ? quickCatalogBatch(deps) : null, csvPanel);
+  const panel = h("div", { class: "cargar-panel", hidden: !deps.fixedKind, id: "cargar-panel" },
+    deps.uploadPhoto ? quickCatalogBatch(deps) : null, deps.fixedKind ? null : csvPanel);
   if (!deps.uploadPhoto) csvPanel.open = true;
   const toggle = h("button", {
     type: "button", class: "primary compact", "aria-expanded": "false", "aria-controls": "cargar-panel",
@@ -687,6 +687,6 @@ export function catalogImportBlock(deps) {
   }
 
   return h("div", { class: "cargar" },
-    h("div", { class: "cargar-bar" }, toggle, tplBtn),
+    deps.fixedKind ? null : h("div", { class: "cargar-bar" }, toggle, tplBtn),
     panel);
 }

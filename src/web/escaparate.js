@@ -1,3 +1,5 @@
+import { MARKET_COVERS } from "./portadas_mercado.js";
+
 // Original cut-paper prints. Input only selects a plate. No catalog text enters SVG or CSS.
 const repeat = (n, paint) => Array.from({length:n}, (_, i) => paint(i)).join("");
 const star = (x,y,s,c) => `<path transform="translate(${x} ${y}) scale(${s})" fill="${c}" d="M0-40Q3-3 35 0Q3 3 0 40Q-3 3-35 0Q-3-3 0-40"/>`;
@@ -78,10 +80,23 @@ export function printKey(theme, subject="") {
   if (/vinilo|discos|m[uú]sica|lado b/i.test(subject)) return "orbit";
   return theme === "technical-dark" || theme === "dark" ? "orbit" : theme === "editorial-luxury" ? "coffee" : "shop";
 }
+export const MARKET_COVER_ART = Object.freeze({
+  "mercado-local": "Tienda local",
+  "mercado-futurista": "Tienda futurista",
+  "mercado-moderna": "Tienda moderna",
+  "mercado-antigua": "Tienda antigua",
+  "mercado-clasica": "Tienda clásica",
+});
 export const COVER_ART = Object.freeze({
+  ...MARKET_COVER_ART,
   shop: "Local", coffee: "Café", garden: "Flores", tacos: "Tacos", orbit: "Discos",
 });
+export function marketCoverUrl(choice) {
+  return Object.hasOwn(MARKET_COVERS, choice) ? MARKET_COVERS[choice] : "";
+}
 export function paperPrint(theme, subject="", choice="") {
+  const cover = marketCoverUrl(choice);
+  if (cover) return `<img class="local-print" src="${cover}" alt="">`;
   const key = typeof choice === "string" && Object.hasOwn(COVER_ART, choice) ? choice : printKey(theme,subject);
   return `<svg class="local-print" aria-hidden="true" focusable="false" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg">${plates[key]}</svg>`;
 }

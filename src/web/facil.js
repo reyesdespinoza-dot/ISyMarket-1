@@ -1,4 +1,4 @@
-import { COVER_ART, paperPrint } from "./escaparate.js";
+import { COVER_ART, MARKET_COVER_ART, marketCoverUrl, paperPrint } from "./escaparate.js";
 // CoDIA en las fotos del perfil: la misma IA de las fotos de producto
 // (la red la dispara el clic del comerciante; el canvas nunca llama a IA).
 import { assistProductPhoto, applyAssistMaskToCanvas, previewDataUrl } from "./product_photo_assist.js";
@@ -329,11 +329,13 @@ async function importApi(method, path, body, idempotencyKey) {
   return api(method, path, body, undefined, idempotencyKey);
 }
 
-let catalogImportWidget = null; // { siteId, el }: el bloque se crea UNA vez por sitio
-function getCatalogImportWidget() {
+const catalogImportWidgets = new Map();
+let catalogImportSite = null;
+let wizardBatchKind = null;
+function getCatalogImportWidget(fixedKind = null) {
   const siteId = state.siteId;
   if (!siteId || !state.account?.token) {
-    if (state.editMode || !state.config.dev_signup) return null;
+    if (fixedKind || state.editMode || !state.config.dev_signup) return null;
     return h("button", { type: "button", class: "btn-secondary", onclick: runImportHandler(async () => {
       if (!await syncToServer({ createIfMissing: true })) {
         toast("Escribe el nombre de tu tienda antes de cargar publicaciones.", "error");
@@ -344,12 +346,14 @@ function getCatalogImportWidget() {
       if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
     }) }, "Cargar varios");
   }
-  if (catalogImportWidget && catalogImportWidget.siteId !== siteId) catalogImportWidget = null;
-  if (!catalogImportWidget) {
-    catalogImportWidget = {
-      siteId,
-      el: catalogImportBlock({
+  if (catalogImportSite !== siteId) {
+    catalogImportWidgets.clear();
+    catalogImportSite = siteId;
+  }
+  if (!catalogImportWidgets.has(fixedKind)) {
+    catalogImportWidgets.set(fixedKind, catalogImportBlock({
         siteId,
+        fixedKind,
         // Se evalúa en CADA preview/commit: siempre ve el catálogo vigente.
         existingSkus: () => new Set((state.draft.products || []).map((p) => String(p?.sku ?? "").trim().toUpperCase()).filter(Boolean)),
         dirtyCount: () => (state.editingProductIdx !== null || state.pendingDeleteIdx !== null ? 1 : 0),
@@ -387,10 +391,9 @@ function getCatalogImportWidget() {
         run: runImportHandler,
         confirmDialog: importConfirmDialog,
         fmtMoney: (cents) => formatMxn(cents),
-      }),
-    };
+    }));
   }
-  return catalogImportWidget.el;
+  return catalogImportWidgets.get(fixedKind);
 }
 
 async function ensureServerAccount() {
@@ -419,6 +422,8 @@ function setSaveStatus(mode, text) {
   }
 }
 
+const compactPreview = matchMedia("(max-width: 980px)");
+compactPreview.addEventListener("change", () => schedulePreview());
 let previewEpoch = 0;
 async function updatePreview() {
   const frame = $("#live-preview-frame");
@@ -438,6 +443,18 @@ async function updatePreview() {
     toast("No se pudo cargar el diseño guardado. Abre el editor visual para revisarlo.");
   }
   html ??= renderLocalPreviewHtml(state.draft);
+  if (!state.editMode && compactPreview.matches) {
+    html = html.replace("</head>", `<style>
+      .wrap{padding-top:8px}
+      .wrap>.head{margin-bottom:8px}
+      .wrap>.head .nav{display:none}
+      :is(.hero,.ism-hero)[data-shop-hero]{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
+      :is(.hero,.ism-hero)[data-shop-hero]>div:first-child{padding:12px}
+      :is(.hero,.ism-hero)[data-shop-hero] h1{font-size:clamp(1.2rem,5vw,1.8rem);margin-bottom:6px}
+      [data-shop-hero] .lead{font-size:.82rem;margin-bottom:8px}
+      [data-shop-hero]>figure{align-self:start}
+    </style></head>`);
+  }
   if (frame.srcdoc !== html) frame.srcdoc = html;
 }
 
@@ -509,7 +526,9 @@ async function syncToServerNow({ createIfMissing = false } = {}) {
       tagline: (state.draft.tagline.trim() || "Pedidos en línea").slice(0, 140),
       about: state.draft.about.trim().slice(0, 800),
       theme: style.id,
-      cover_art: state.draft.cover_art || "",
+      cover_art: marketCoverUrl(state.draft.cover_art) && !state.config.market_cover_art
+        ? "" : state.draft.cover_art || "",
+      business_giro: (state.draft.business_giro || "").trim(),
       accent: state.draft.accent || "#0f766e",
       palette: {
         bg: style.bg,
@@ -811,27 +830,6 @@ function applyPreset(presetId) {
   renderAll();
 }
 
-function loadSampleProductsForPreset() {
-  const p = getPresetById(state.draft.presetId);
-  pushUndoSnapshot();
-  const existingSkus = (state.draft.products || []).map((x) => x.sku).filter(Boolean);
-  const samples = p.sampleProducts.map((sp, i) => ({
-    sku: generateSku(sp.name, i, existingSkus),
-    name: sp.name,
-    price_cents: sp.price_cents,
-    category: sp.category,
-    description: sp.description,
-    variants: sp.variants || [],
-    shippable: sp.shippable !== false,
-    image_url: "",
-    active: true,
-  }));
-  state.draft.products = [...(state.draft.products || []), ...samples];
-  scheduleServerSync();
-  renderAll();
-  toast("Se agregaron 3 productos de ejemplo. Tócalos para cambiarles el precio o nombre.");
-}
-
 // Cuenta ficticia única que la demo estática (GitHub Pages) reconoce como
 // configuración de cobro. Debe coincidir con DEMO_PAYOUT de scripts/pages_demo_shim.js;
 // holder y últimos 4 dígitos derivan de la CLABE sintética de facil_logic (FIXTURE_PAYOUT).
@@ -1069,15 +1067,85 @@ function downloadOfflineHtml() {
  * Step Renderers
  * ============================================================================ */
 
+function renderGiroSearch() {
+  const normalize = (value) => value.trim().toLocaleLowerCase("es-MX").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const choices = h("div", { id: "f-giro-options", class: "giro-options", role: "listbox", "aria-label": "Giros sugeridos", hidden: true });
+  let matches = [];
+  let active = -1;
+  const input = h("input", {
+    id: "f-giro", class: "input", value: state.draft.business_giro || "",
+    placeholder: "Ej. Taquería", maxlength: 120, autocomplete: "off",
+    role: "combobox", "aria-autocomplete": "list", "aria-controls": "f-giro-options", "aria-expanded": "false",
+    oninput: () => {
+      const draft = state.draft;
+      const suggestion = draft.giro_suggestion;
+      if (suggestion && input.value !== draft.business_giro) {
+        const preset = getPresetById(suggestion);
+        if (draft.tagline === preset.tagline) draft.tagline = "";
+        if (draft.about === preset.about) draft.about = "";
+        if (JSON.stringify(draft.faq) === JSON.stringify(preset.faq)) draft.faq = [];
+        draft.giro_suggestion = "";
+      }
+      draft.business_giro = input.value;
+      scheduleServerSync();
+      const prefix = normalize(input.value);
+      matches = prefix ? BUSINESS_PRESETS.flatMap((preset) => {
+        const label = [preset.title, ...preset.examples.split(",").map((part) => part.trim())]
+          .find((name) => normalize(name).startsWith(prefix));
+        return label ? [{ preset, label }] : [];
+      }).slice(0, 5) : [];
+      active = -1;
+      paint();
+    },
+    onkeydown: (event) => {
+      if (event.key === "Escape") { close(); return; }
+      if (!matches.length) return;
+      if (event.key === "Enter" && active >= 0) {
+        event.preventDefault();
+        choose(matches[active]);
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        active = active === -1 ? (event.key === "ArrowDown" ? 0 : matches.length - 1)
+          : (active + matches.length + (event.key === "ArrowDown" ? 1 : -1)) % matches.length;
+        paint();
+      }
+    },
+    onblur: close,
+  });
+  function close() {
+    matches = [];
+    active = -1;
+    paint();
+  }
+  function choose({ preset, label }) {
+    state.draft.business_giro = label;
+    state.draft.giro_suggestion = preset.id;
+    applyPreset(preset.id);
+    $("#f-giro")?.focus({ preventScroll: true });
+  }
+  function paint() {
+    choices.hidden = !matches.length;
+    input.setAttribute("aria-expanded", String(matches.length > 0));
+    if (active < 0) input.removeAttribute("aria-activedescendant");
+    else input.setAttribute("aria-activedescendant", `f-giro-option-${active}`);
+    choices.replaceChildren(...matches.map((match, index) => h("button", {
+      id: `f-giro-option-${index}`, type: "button", role: "option", tabindex: "-1",
+      "aria-selected": String(index === active),
+      onpointerdown: (event) => event.preventDefault(),
+      onclick: () => choose(match),
+    }, match.label)));
+  }
+  return h("div", { class: "field giro-search" }, h("label", { for: "f-giro" }, "¿A qué te dedicas?"), input, choices);
+}
+
 function renderStep1() {
   const d = state.draft;
   const listeningName = state.listeningField === "name";
-  const listeningTag = state.listeningField === "tagline";
 
   return h("div", { class: "step-container" },
     h("div", { class: "step-head" },
       h("h1", { tabindex: "-1" }, "Cuéntanos de tu negocio"),
-      h("p", {}, "Escribe o dicta el nombre de tu negocio y elige tu giro."),
+      h("p", {}, "Escribe o dicta el nombre de tu negocio y cuéntanos a qué te dedicas."),
     ),
 
     h("div", { class: "field" },
@@ -1107,45 +1175,7 @@ function renderStep1() {
       ),
     ),
 
-    h("div", { class: "field" },
-      h("label", {}, "¿A qué te dedicas?"),
-      h("span", { class: "field-help" }, "Al elegir tu giro, preparamos textos, colores y ejemplos listos para editar."),
-      h("div", { class: "preset-grid", role: "group", "aria-label": "Giro del negocio" },
-        ...BUSINESS_PRESETS.map((p) =>
-          h("button", {
-            type: "button",
-            class: "choice-card" + (d.presetId === p.id ? " on" : ""),
-            "aria-pressed": d.presetId === p.id ? "true" : "false",
-            onclick: () => applyPreset(p.id),
-          },
-            h("strong", {}, p.title),
-            h("span", {}, p.examples),
-          ),
-        ),
-      ),
-    ),
-
-    h("div", { class: "field" },
-      h("label", { for: "f-tagline" }, "En una frase corta, ¿qué hace especial a tu negocio?"),
-      h("div", { class: "input-with-mic" },
-        h("input", {
-          id: "f-tagline",
-          class: "input",
-          placeholder: "Ej. Recién horneado",
-          value: d.tagline,
-          oninput: (e) => {
-            state.draft.tagline = e.target.value;
-            scheduleServerSync();
-          },
-        }),
-        h("button", {
-          type: "button",
-          class: "mic-btn" + (listeningTag ? " listening" : ""),
-          "aria-label": "Dictar frase corta con voz",
-          onclick: () => startVoiceInput("tagline", (txt) => { state.draft.tagline = txt; }),
-        }, listeningTag ? "Escuchando…" : "Dictar"),
-      ),
-    ),
+    renderGiroSearch(),
   );
 }
 
@@ -2177,14 +2207,51 @@ function renderEditProfile() {
 }
 
 
+function renderWizardPhotos() {
+  return h("section", { class: "card-box wizard-photos", "aria-labelledby": "wizard-photos-title" },
+    h("h2", { id: "wizard-photos-title" }, "Tus fotos (opcional)"),
+    state.profileCrop ? renderCropEditor() : h("div", { class: "wizard-photo-actions" },
+      ...["logo", "cover"].map((role) => {
+        const picker = profilePhotoPickControl(role);
+        const hasPhoto = Boolean(role === "logo" ? state.draft.logo_url : state.draft.cover_url);
+        return h("div", { class: "wizard-photo-control" },
+          h("button", { type: "button", class: "btn-secondary", onclick: () => picker.input.click() },
+            `${hasPhoto ? "Cambiar" : "Agregar"} foto de ${role === "logo" ? "perfil" : "portada"}`),
+          picker.input,
+          hasPhoto ? h("button", { type: "button", class: "text-action", onclick: () => removePhoto(role) },
+            `Quitar foto de ${role === "logo" ? "perfil" : "portada"}`) : null);
+      })));
+}
+
 function renderStep2() {
   const d = state.draft;
 
   return h("div", { class: "step-container" },
     h("div", { class: "step-head" },
       h("h1", { tabindex: "-1" }, "Elige el estilo y tus fotos"),
-      h("p", {}, "Toca un estilo y un color para ver cómo cambia tu página al instante. Si aún no tienes fotos, puedes subirlas después."),
+      h("p", {}, "Elige una ilustración o agrega tus fotos. También puedes ajustar el estilo y los colores."),
     ),
+
+    h("div", { class: "field" },
+      h("label", {}, "Tipo de ilustración"),
+      h("div", { class: "art-grid market-art-grid", role: "group", "aria-label": "Tipo de ilustración" },
+        ...Object.entries(MARKET_COVER_ART).map(([key, label]) =>
+          h("button", {
+            type: "button", disabled: !state.config.market_cover_art, "aria-pressed": String((d.cover_art || "") === key),
+            onclick: () => {
+              pushUndoSnapshot();
+              state.draft.cover_art = key;
+              scheduleServerSync();
+              renderAll();
+              $(".art-grid [aria-pressed=true]")?.focus({ preventScroll: true });
+            },
+          }, h("img", { alt: "", src: marketCoverUrl(key), loading: "lazy" }), h("span", {}, label)),
+        ),
+      ),
+      !state.config.market_cover_art ? h("span", { class: "field-help" }, "Estas portadas estarán disponibles al actualizar el servidor.")
+        : d.cover_url ? h("span", { class: "field-help" }, "Tu foto de portada está visible. Si la quitas, se verá la ilustración elegida.") : null,
+    ),
+    renderWizardPhotos(),
 
     h("div", { class: "field" },
       h("label", {}, "Estilo de tu página"),
@@ -2210,24 +2277,6 @@ function renderStep2() {
       ),
     ),
 
-    !d.cover_url && h("div", { class: "field" },
-      h("label", {}, "Ilustración de portada"),
-      h("div", { class: "art-grid", role: "group", "aria-label": "Ilustración de portada" },
-        ...[["", "Auto"], ...Object.entries(COVER_ART)].map(([key, label]) =>
-          h("button", {
-            type: "button", "aria-pressed": String((d.cover_art || "") === key),
-            onclick: () => {
-              pushUndoSnapshot();
-              state.draft.cover_art = key;
-              scheduleServerSync();
-              renderAll();
-              $(".art-grid [aria-pressed=true]")?.focus({ preventScroll: true });
-            },
-          }, key ? h("img", { alt: "", src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(paperPrint(d.theme, d.name, key)) }) : null, label),
-        ),
-      ),
-      h("span", { class: "field-help" }, "Si subes una foto de portada, aparecerá en lugar del dibujo."),
-    ),
 
     h("div", { class: "field" },
       h("label", {}, "Color principal de tus botones"),
@@ -2275,12 +2324,6 @@ function renderStep2() {
       ),
     ),
 
-    h("div", { class: "field" },
-      h("label", {}, "Tus fotos (opcional)"),
-      state.profileCrop
-        ? renderCropEditor()
-        : renderProfileHeroComposition(),
-    ),
   );
 }
 
@@ -2732,45 +2775,53 @@ function renderProductEditorForm() {
   );
 }
 
+function wizardCatalogButtons() {
+  const openSingle = (kind) => {
+    wizardBatchKind = null;
+    state.newOfferKind = kind;
+    state.editingProductIdx = -1;
+    state.productDraft = null;
+    state.productError = "";
+    renderStep();
+    $("#p-name")?.focus();
+  };
+  const openBatch = (kind) => runImportHandler(async () => {
+    if (!state.config.catalog_batch) {
+      toast("La carga por lote requiere la versión actual del servidor.", "error");
+      return;
+    }
+    if (!state.siteId && !await syncToServer({ createIfMissing: true })) {
+      toast("Escribe el nombre de tu tienda antes de cargar publicaciones.", "error");
+      return;
+    }
+    wizardBatchKind = kind;
+    renderStep();
+    $("#cargar-panel .batch-item input")?.focus();
+  });
+  const button = (label, kind, many, onclick, id) => h("button", {
+    id, type: "button", class: "btn-secondary wizard-catalog-button", onclick,
+    "aria-pressed": many ? String(wizardBatchKind === kind) : null,
+  }, h("span", { class: "catalog-balls", "aria-hidden": "true" },
+    ...Array.from({ length: many ? 5 : 1 }, () => h("i"))), label);
+  return h("div", { class: "wizard-catalog-actions", role: "group", "aria-label": "Agregar al catálogo" },
+    button("Agregar un Producto", "PRODUCT", false, () => openSingle("product"), "add-product-btn"),
+    button("Agregar un Servicio", "SERVICE", false, () => openSingle("service"), "add-service-btn"),
+    button("Agregar Productos", "PRODUCT", true, openBatch("PRODUCT"), "add-products-batch-btn"),
+    button("Agregar Servicios", "SERVICE", true, openBatch("SERVICE"), "add-services-batch-btn"));
+}
+
 function renderStep3() {
   const products = state.draft.products || [];
-  const preset = getPresetById(state.draft.presetId);
-  // «Cargar varios» igual que en el editor de productos: solo con sitio en el
-  // servidor (los endpoints son del sitio) y sin ficha abierta en curso.
-  const importWidget = state.editingProductIdx === null ? getCatalogImportWidget() : null;
+  const editing = state.editingProductIdx !== null;
+  const batch = !editing && wizardBatchKind ? getCatalogImportWidget(wizardBatchKind) : null;
 
   return h("div", { class: "step-container" },
-    h("div", { class: "step-head" },
-      h("h1", { tabindex: "-1" }, "Agrega lo que vendes"),
-      h("p", {}, "Solo pon el nombre y el precio en pesos. Puedes editar, pausar si se agota o subir fotos cuando quieras."),
-    ),
-
-    h("div", { class: "product-toolbar" },
-      h("button", {
-        type: "button",
-        class: "btn-primary",
-        id: "add-product-btn",
-        onclick: () => { state.editingProductIdx = -1; state.productError = ""; renderStep(); },
-      }, "Agregar producto"),
-      products.length === 0
-        ? h("button", {
-            type: "button",
-            class: "btn-secondary",
-            id: "load-samples-btn",
-            onclick: loadSampleProductsForPreset,
-          }, `Cargar ejemplos de ${preset.title.toLowerCase()}`)
-        : h("span", { class: "field-help" }, `${products.length} producto${products.length === 1 ? "" : "s"} en tu catálogo`),
-    ),
-
-    state.editingProductIdx !== null ? renderProductEditorForm() : null,
-
-    importWidget,
-
-    products.length === 0 && state.editingProductIdx === null
-      ? h("div", { class: "card-box" },
-          h("strong", {}, "Tu catálogo todavía está vacío"),
-          h("span", { class: "field-help" }, "Presiona “Agregar producto” para escribir tu primer artículo, o carga 3 ejemplos de tu giro para empezar rápido y luego editarlos."),
-        )
+    h("div", { class: "step-head" }, h("h1", { tabindex: "-1" }, "Producto/Servicio")),
+    !editing ? wizardCatalogButtons() : null,
+    editing ? renderProductEditorForm() : null,
+    batch,
+    products.length === 0 && !editing && !batch
+      ? h("p", { class: "field-help" }, "Tu catálogo todavía está vacío.")
       : h("div", { class: "product-list" },
           ...products.map((p, idx) => {
             const isPaused = p.active === false;
@@ -3433,7 +3484,7 @@ function renderChrome() {
     }
     if (next) {
       next.hidden = state.step >= 4;
-      next.textContent = ["", "Elegir estilo", "Agregar productos", "Revisar mi tienda"][state.step];
+      next.textContent = ["", "Elegir estilo", "Ir al catálogo", "Revisar mi tienda"][state.step];
     }
     const guideBtn = $("#guide-toggle-btn");
     if (guideBtn) guideBtn.hidden = false;
@@ -3748,7 +3799,6 @@ function renderConverseBox() {
 
   const box = h("section", { class: "converse-card", "aria-label": "Asistente de edición por conversación" },
     h("div", { class: "converse-head" },
-      h("strong", {}, "Pide un cambio con tus palabras"),
       h("span", { class: "converse-sub" }, aiLabel),
     ),
     form,
@@ -3808,6 +3858,7 @@ async function hydrateExistingSite(siteId) {
       accent: sp.accent || state.draft.accent,
       logo_url: sp.logo_url || state.draft.logo_url,
       cover_art: sp.cover_art || "",
+      business_giro: sp.business_giro || "",
       cover_url: cover,
       // El recorte vive en la propia foto guardada (portada = asset hero del documento).
       framing: { logo: defaultPhotoFraming(), cover: defaultPhotoFraming() },
@@ -3918,6 +3969,9 @@ async function boot() {
   try {
     state.config = await api("GET", "/v1/config", undefined, null);
   } catch {}
+  if (state.config.market_cover_art && !resumeDraft && !state.siteId && !state.editMode && !state.draft.cover_art) {
+    state.draft.cover_art = "mercado-local";
+  }
 
   // Privacidad de la demo estática: descarta metadatos bancarios previos (titular,
   // terminación CLABE, ID Pey) que el borrador local haya arrastrado de versiones

@@ -46,6 +46,7 @@ export interface SiteSpec {
   logo_url?: string | null;
   logo_ascii?: string;
   cover_art?: keyof typeof COVER_ART;
+  business_giro?: string;
   palette?: PaletteSpec | null;
   animations?: "subtle" | "none";
   shipping?: ShippingSpec | null;
@@ -247,6 +248,8 @@ export function validateSpec(body: Record<string, unknown>): SiteSpec {
     if (typeof body.cover_art !== "string" || !Object.hasOwn(COVER_ART, body.cover_art)) throw invalid("unknown cover_art");
     out.cover_art = body.cover_art as keyof typeof COVER_ART;
   }
+  const giro = text(body.business_giro, "business_giro", 120);
+  if (giro) out.business_giro = giro;
   for (const {key, href} of contactLinks(c as SiteSpec["contact"])) out.contact[key] = href;
   const ascii = text(body.logo_ascii, "logo_ascii", 16);
   if (ascii && !/^[ -~]+$/.test(ascii)) throw invalid("logo_ascii must be printable ASCII");

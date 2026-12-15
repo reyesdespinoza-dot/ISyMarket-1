@@ -78,7 +78,7 @@ export const BUSINESS_PRESETS = [
     defaultTheme: "editorial-luxury",
     defaultAccent: "#b45309",
     tagline: "Preparado al momento con ingredientes frescos todos los días",
-    about: "Cocinamos con receta de casa y porciones generosas. Haz tu pedido en línea para recoger en mostrador o recibir cerca de nuestra zona.",
+    about: "Cocinamos con sazón de casa y porciones generosas. Haz tu pedido en línea para recoger en mostrador o recibir cerca de nuestra zona.",
     faq: [
       { q: "¿Hacen envíos a domicilio?", a: "Sí, entregamos en la zona y también puedes pasar a recoger sin fila." },
       { q: "¿Cómo puedo pagar?", a: "Puedes pagar al entregar o con CoDi directo a nuestra cuenta." },

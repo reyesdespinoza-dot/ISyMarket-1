@@ -400,6 +400,7 @@
         dev_signup: true,
         browser_demo: true,
         catalog_batch: true,
+        market_cover_art: true,
         payments_real: false,
         payments_mode: "fixture",
         demo_store: "tacos-lupe",
