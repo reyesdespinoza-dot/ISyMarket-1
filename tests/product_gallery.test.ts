@@ -39,6 +39,34 @@ async function getProducts(u: ReturnType<typeof harness>["anon"], id: string) {
   return (got.json.products as any[]).sort((a, b) => a.sku.localeCompare(b.sku));
 }
 
+test("El lote agrega hasta diez publicaciones sin reemplazar ni duplicar el catálogo", async () => {
+  const h = harness();
+  try {
+    const { u, id } = await merchantSite(h, "Lote");
+    const path = `/v1/sites/${id}/products`;
+    const existing = { sku: "VIGENTE", name: "Vigente", price_cents: 1500 };
+    expect((await u.call("POST", path, { products: [existing] })).status).toBe(201);
+    const batch = Array.from({ length: 10 }, (_, i) => ({
+      sku: `LOTE-${i}`, name: `Publicación ${i}`, price_cents: 2000,
+      image_url: `https://files.example.test/${i}-0.jpg`,
+      image_urls: Array.from({ length: 10 }, (_, n) => `https://files.example.test/${i}-${n}.jpg`),
+    }));
+    expect((await u.call("POST", path + "/batch", { products: [...batch, { ...batch[0], sku: "EXTRA" }] })).status).toBe(400);
+    const headers = { "idempotency-key": "lote-galeria-prueba" };
+    for (let i = 0; i < 2; i++) {
+      expect((await u.call("POST", path + "/batch", { products: batch }, headers)).status).toBe(201);
+    }
+    expect((await u.call("POST", path + "/batch", { products: [{ ...existing, name: "No reemplazar" }] })).status).toBe(400);
+    const saved = await getProducts(u, id);
+    expect(saved).toHaveLength(11);
+    expect(saved.find(p => p.sku === existing.sku).name).toBe(existing.name);
+    expect(saved.find(p => p.sku === "LOTE-0").image_urls).toEqual(batch[0]!.image_urls);
+  } finally {
+    h.app.close();
+    h.db.close();
+  }
+});
+
 describe("Galería por producto: validación de image_urls, subcategory y delivery_options", () => {
   const base = { sku: "CAF-1", name: "Café de olla", price_cents: 8500, image_url: "https://files.example.test/cafe.jpg" };
 

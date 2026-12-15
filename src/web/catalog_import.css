@@ -63,3 +63,24 @@
   .cargar-panel { padding: var(--s-3); }
   .cargar-rows { padding-left: var(--s-4); }
 }
+
+.batch-catalog, .batch-list, .batch-fields, .batch-item { display: grid; gap: 12px; min-width: 0; }
+.batch-fields { margin: 0; padding: 0; border: 0; }
+.batch-card { border: 1px solid var(--line); border-radius: var(--r-md); min-width: 0; }
+.batch-card summary { min-height: 44px; padding: 10px 12px; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.batch-item { margin: 0; padding: 12px; border: 0; border-top: 1px solid var(--line); }
+.batch-label { display: grid; gap: 4px; min-width: 0; }
+.batch-label :is(input, select, textarea) { width: 100%; min-width: 0; max-width: 100%; }
+.batch-catalog .batch-item textarea { font-family: inherit; }
+.batch-catalog button { min-height: 44px; }
+.batch-photo-list { padding: 0; margin: 0; list-style: none; }
+.batch-photo-list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; overflow-wrap: anywhere; }
+.batch-photo-name { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.batch-photo-name img { flex: none; border-radius: 6px; background: var(--sunken); }
+.batch-advice:empty, .batch-photo-list:empty { display: none; }
+.batch-advice { padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md); overflow-wrap: anywhere; }
+.batch-review, .batch-review > span { display: block; overflow-wrap: anywhere; }
+@media (min-width: 700px) {
+  .batch-item { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .batch-photo-list, .batch-advice { grid-column: 1 / -1; }
+}

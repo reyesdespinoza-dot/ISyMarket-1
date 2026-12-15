@@ -260,8 +260,9 @@ function undoLastChange() {
   toast("Cambio deshecho");
 }
 
-async function api(method, path, body, tokenOverride) {
+async function api(method, path, body, tokenOverride, idempotencyKey) {
   const headers = { "content-type": "application/json" };
+  if (idempotencyKey) headers["idempotency-key"] = idempotencyKey;
   const tok = tokenOverride !== undefined ? tokenOverride : state.account?.token;
   if (tok) headers.authorization = `Bearer ${tok}`;
   const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -320,15 +321,29 @@ function importConfirmDialog({ title, body, confirm: confirmLabel, danger = fals
 }
 
 /** API del bloque con flush previo del autoguardado (ver comentario de sección). */
-async function importApi(method, path, body) {
-  await syncToServer({ createIfMissing: Boolean(state.account?.token || state.config.dev_signup) });
-  return api(method, path, body);
+async function importApi(method, path, body, idempotencyKey) {
+  if (!path.endsWith("/products/batch") && path !== "/v1/assistant/converse") {
+    const synced = await syncToServer({ createIfMissing: Boolean(state.account?.token || state.config.dev_signup) });
+    if (!synced) throw new Error("No pude guardar los cambios previos del catálogo.");
+  }
+  return api(method, path, body, undefined, idempotencyKey);
 }
 
 let catalogImportWidget = null; // { siteId, el }: el bloque se crea UNA vez por sitio
 function getCatalogImportWidget() {
   const siteId = state.siteId;
-  if (!siteId || !state.account?.token) return null;
+  if (!siteId || !state.account?.token) {
+    if (state.editMode || !state.config.dev_signup) return null;
+    return h("button", { type: "button", class: "btn-secondary", onclick: runImportHandler(async () => {
+      if (!await syncToServer({ createIfMissing: true })) {
+        toast("Escribe el nombre de tu tienda antes de cargar publicaciones.", "error");
+        return;
+      }
+      renderAll();
+      const toggle = getCatalogImportWidget()?.querySelector("[aria-controls='cargar-panel']");
+      if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+    }) }, "Cargar varios");
+  }
   if (catalogImportWidget && catalogImportWidget.siteId !== siteId) catalogImportWidget = null;
   if (!catalogImportWidget) {
     catalogImportWidget = {
@@ -349,6 +364,22 @@ function getCatalogImportWidget() {
           renderAll();
         },
         api: importApi,
+        aiConfigured: () => Boolean(state.config.ai_editor?.configured),
+        prepareBatch: async () => {
+          const synced = await syncToServer({ createIfMissing: false });
+          if (synced !== siteId || !state.account?.token) throw new Error("No pude guardar los cambios previos de esta tienda.");
+        },
+        uploadPhoto: state.config.catalog_batch ? async (file) => {
+          const data = new FormData();
+          data.append("file", file);
+          data.append("role", "product");
+          const result = await fetch(`/v1/sites/${siteId}/media`, {
+            method: "POST", headers: { authorization: `Bearer ${state.account.token}` }, body: data,
+          });
+          const payload = await result.json().catch(() => ({}));
+          if (!result.ok || !payload.url) throw new Error(payload.error?.message || "No se pudo subir la foto.");
+          return payload.url;
+        } : null,
         h,
         fill: fillImportEl,
         icon: () => null, // facil.css no pinta .i-*: el bloque queda limpio sin iconos

@@ -399,6 +399,7 @@
       return jsonRes({
         dev_signup: true,
         browser_demo: true,
+        catalog_batch: true,
         payments_real: false,
         payments_mode: "fixture",
         demo_store: "tacos-lupe",
@@ -544,6 +545,42 @@
       const s = state.sites.find((x) => x.id === m[1]);
       if (s) await loadCatalogFiles(s);
       return s ? jsonRes(s) : jsonRes({ error: "not_found" }, 404);
+    }
+    if ((m = /^\/v1\/sites\/([^/]+)\/products\/batch$/.exec(p)) && method === "POST") {
+      const site = state.sites.find(x => x.id === m[1] && x.owner_id === me.id);
+      const rows = body.products;
+      if (!site) return jsonRes({ error: "not_found" }, 404);
+      if (!Array.isArray(rows) || rows.length < 1 || rows.length > 10) {
+        return jsonRes({ error: { message: "Agrega de 1 a 10 publicaciones por lote." } }, 400);
+      }
+      const keys = new Set();
+      for (const row of rows) {
+        const photos = row?.image_urls;
+        if (!/^LOTE-[0-9A-Z-]{18}$/.test(row?.sku) || keys.has(row.sku) ||
+            typeof row.name !== "string" || !row.name.trim() || row.name.length > 80 ||
+            !Number.isInteger(row.price_cents) || row.price_cents < 1 || row.price_cents > 10_000_000 ||
+            !["PRODUCT", "SERVICE"].includes(row.kind) || !Array.isArray(photos) || photos.length > 10 ||
+            photos.some(url => !/^\/media\/med_[a-zA-Z0-9_-]{8,40}\.(jpg|png|webp)$/.test(String(url))) ||
+            (photos[0] || "") !== row.image_url) {
+          return jsonRes({ error: { message: "Revisa los datos y las fotos del lote." } }, 400);
+        }
+        keys.add(row.sku);
+      }
+      const current = site.products || [];
+      const overlap = current.filter(row => keys.has(row.sku));
+      if (overlap.length) {
+        if (rows.every(row => overlap.some(saved => Object.keys(row).every(key => JSON.stringify(saved[key]) === JSON.stringify(row[key]))))) {
+          return jsonRes({ products: current }, 201);
+        }
+        return jsonRes({ error: { message: "Una de las publicaciones ya está en el catálogo." } }, 409);
+      }
+      if (current.filter(row => row.active !== false).length + rows.length > 200) {
+        return jsonRes({ error: { message: "La tienda admite hasta 200 publicaciones." } }, 400);
+      }
+      site.products = [...current, ...rows.map(row => ({ ...row, active: true, shippable: row.kind === "PRODUCT", variants: [] }))];
+      site.updated_at = nowIso();
+      if (!save(state)) return jsonRes({ error: { message: "No hay espacio para guardar el catálogo." } }, 507);
+      return jsonRes({ products: site.products }, 201);
     }
     if ((m = /^\/v1\/sites\/([^/]+)\/products$/.exec(p)) && method === "POST") {
       const s = state.sites.find((x) => x.id === m[1]);

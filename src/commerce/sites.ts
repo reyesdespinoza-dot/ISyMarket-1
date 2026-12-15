@@ -31,6 +31,7 @@ import { buildSiteCsp } from "../core/sanitize";
 */
 
 export const MAX_PRODUCTS = 200;
+export const MAX_PRODUCT_BATCH = 10;
 
 export function orderPathFor(slug: string, publicUrl?: string | null) {
   const base = publicUrl && /^https?:\/\//i.test(publicUrl.trim()) ? publicUrl.trim().replace(/\/$/, "") : "";
@@ -312,8 +313,11 @@ export function validateProducts(list: unknown, preserveOmittedMetadata = false)
 }
 
 /** Replace the whole product list (upsert by sku; skus not listed are deactivated, never deleted: orders reference them). */
-export function setProducts(db: DB, p: Principal, id: string, body: Record<string, unknown>) {
+export function setProducts(db: DB, p: Principal, id: string, body: Record<string, unknown>, adding = false) {
   requireScope(p, "site:write");
+  if (adding && (!Array.isArray(body.products) || body.products.length < 1 || body.products.length > MAX_PRODUCT_BATCH)) {
+    throw invalid(`Agrega de 1 a ${MAX_PRODUCT_BATCH} publicaciones por lote.`);
+  }
   const rows = validateProducts(body.products, true);
   return db.transaction(() => {
     const s = loadSite(db, id);
@@ -327,7 +331,20 @@ export function setProducts(db: DB, p: Principal, id: string, body: Record<strin
     // site_product_videos (added by the upload session) is the referent for ficha videos. Until it
     // exists, any non-empty video_url fails closed: no external fallback, no silent passthrough.
     const hasVideoTable = Boolean(db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'site_product_videos'").get());
-    db.query("UPDATE site_products SET active = 0, updated_at = ? WHERE site_id = ?").run(now, id);
+    let position = 0;
+    if (adding) {
+      const current = db.query<{ count: number; next: number }, [string]>(
+        "SELECT COUNT(*) AS count, COALESCE(MAX(position), -1) + 1 AS next FROM site_products WHERE site_id = ? AND active = 1",
+      ).get(id)!;
+      if (current.count + rows.length > MAX_PRODUCTS) throw invalid(`La tienda admite hasta ${MAX_PRODUCTS} publicaciones.`);
+      const hasOffer = db.query("SELECT 1 FROM merchant_offers WHERE site_id = ? AND sku = ?");
+      for (const row of rows) {
+        if (previous.has(row.sku) || hasOffer.get(id, row.sku)) throw invalid("Una clave ya existe en el catálogo. Vuelve a preparar el lote.");
+      }
+      position = current.next;
+    } else {
+      db.query("UPDATE site_products SET active = 0, updated_at = ? WHERE site_id = ?").run(now, id);
+    }
     for (const [pos, r] of rows.entries()) {
       const old = previous.get(r.sku);
       const kind = r.kind ?? old?.kind ?? "PRODUCT";
@@ -380,17 +397,17 @@ export function setProducts(db: DB, p: Principal, id: string, body: Record<strin
            delivery_options = excluded.delivery_options, variants = excluded.variants, shippable = excluded.shippable,
            kind = excluded.kind, stock_qty = excluded.stock_qty, condition = excluded.condition, video_url = excluded.video_url,
            active = 1, position = excluded.position, updated_at = excluded.updated_at`,
-      ).run(newId("prd"), id, r.sku, r.name, r.description, r.category, r.price_cents, r.image_url, JSON.stringify(gallery), subcategory, JSON.stringify(delivery), JSON.stringify(r.variants), r.shippable ? 1 : 0, kind, stock, condition, videoUrl, pos, now, now);
+      ).run(newId("prd"), id, r.sku, r.name, r.description, r.category, r.price_cents, r.image_url, JSON.stringify(gallery), subcategory, JSON.stringify(delivery), JSON.stringify(r.variants), r.shippable ? 1 : 0, kind, stock, condition, videoUrl, position + pos, now, now);
       // Keep existing merchant_offers synchronized bidirectionally without wiping inventory or COGS history.
       db.query(
         `UPDATE merchant_offers SET name = ?, description = ?, category = ?, price_cents = ?, image_url = ?, available = 1, revision = revision + 1, updated_at = ?
          WHERE site_id = ? AND sku = ?`,
       ).run(r.name, r.description, r.category, r.price_cents, r.image_url, now, id, r.sku);
     }
-    const activeSkus = new Set(rows.map((r) => r.sku));
+    const activeSkus = adding ? null : new Set(rows.map((r) => r.sku));
     const existingOffers = db.query("SELECT id, sku FROM merchant_offers WHERE site_id = ? AND available = 1").all(id) as Array<{ id: string; sku: string }>;
     for (const o of existingOffers) {
-      if (!activeSkus.has(o.sku)) {
+      if (activeSkus && !activeSkus.has(o.sku)) {
         db.query("UPDATE merchant_offers SET available = 0, revision = revision + 1, updated_at = ? WHERE id = ?").run(now, o.id);
       }
     }

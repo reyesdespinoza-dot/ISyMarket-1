@@ -202,10 +202,10 @@ function confirmDialog({ title, body, confirm, danger = false }) {
   });
 }
 
-async function api(method, path, body) {
+async function api(method, path, body, idempotencyKey) {
   const headers = { "content-type": "application/json" };
   if (token()) headers.authorization = "Bearer " + token();
-  if (method === "POST") headers["idempotency-key"] = "web-" + crypto.randomUUID();
+  if (method === "POST") headers["idempotency-key"] = idempotencyKey ?? "web-" + crypto.randomUUID();
   const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error?.message || r.statusText); e.code = j.error?.code; e.status = r.status; throw e; }
@@ -3645,18 +3645,15 @@ function catalogTab(ctx, vit) {
       h("div", { class: "ce-heading" }, h("h2", {}, "Catálogo"), headCount),
       h("button", { class: "primary", onclick: add }, icon("plus"), "Agregar producto")),
     dl, list, savebar,
-    // Carga masiva (#carga): ÚNICO camino de importación. Sustituyó a los <details> viejos
-    // («Importar CSV» y «importar varios con plecas»); las listas viejas con plecas se
-    // aceptan aquí tal cual y se convierten a CSV (ver catalog_import.js). Misma API
-    // (/catalog/import/preview + /commit), sin flujo nuevo: sólo archivo/pegado, plantilla,
-    // previsualización con nuevos/actualizados y errores por fila, confirmación explícita,
-    // invalidación si cambia el contenido y verificación de lo que realmente persistió.
+    // Carga por lote con fotos y opción de importar un CSV.
     catalogImportBlock({
       siteId: id,
       existingSkus: () => new Set(live().map((r) => r.sku.trim().toUpperCase())),
       dirtyCount: () => rows.filter(changed).length,
       reload: () => route("site", id, { tab: "catalog" }),
       api, h, fill, icon, toast, run, confirmDialog, fmtMoney,
+      uploadPhoto: CONFIG.catalog_batch ? (file) => uploadProductPhoto(id, file, file.name) : null,
+      aiConfigured: () => Boolean(CONFIG.ai_editor?.configured),
     }),
   );
 }
