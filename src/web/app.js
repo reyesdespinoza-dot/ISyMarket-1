@@ -306,39 +306,54 @@ function renderAccounts() {
   syncMenuAccount();
 }
 $("#account").addEventListener("change", (e) => { store.current = e.target.value; syncMenuAccount(); route(); });
-/** Alta de cuenta de demostración con diálogo propio (plan §4): móvil y accesible, foco en el
- *  campo al abrir, «Cancelar» y Esc cierran devolviendo el foco al botón que lo abrió. Crea con
- *  el mismo POST de siempre y marca su origen («demo») al crear — nunca se infiere por nombre.
- *  El selector de cuentas se queda separado: aquí sólo se crea, allá sólo se elige. */
-function demoSignupDialog(opener) {
-  $(".demo-signup")?.remove();
-  const input = h("input", { type: "text", name: "handle", required: true, maxlength: "32", autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "mi_tienda", "aria-describedby": "demo-signup-hint" });
-  const cancel = h("button", { type: "button", class: "ghost" }, "Cancelar");
-  const d = h("dialog", { class: "confirm demo-signup", "aria-labelledby": "demo-signup-t" },
-    h("h3", { id: "demo-signup-t" }, "Crear cuenta de demostración"),
-    h("p", { id: "demo-signup-hint" }, "Elige el nombre de tu cuenta de prueba, por ejemplo mi_tienda."),
-    h("form", { class: "stack", onsubmit: run(async () => {
-      const handle = input.value.trim();
-      if (!handle) return;
-      const r = await api("POST", "/v1/users", { handle });
-      store.accounts = { ...store.accounts, [r.user.handle]: { token: r.token, id: r.user.id } };
-      const meta = accountMeta();
-      meta[r.user.handle] = { ...(meta[r.user.handle] || {}), demo: true };
-      saveAccountMeta(meta);
-      store.current = r.user.handle;
-      renderAccounts();
-      close();
-      toast("Cuenta @" + r.user.handle + " creada");
-      route();
-    }) },
-      h("label", {}, "Nombre de la cuenta", input),
-      h("div", { class: "actions" }, cancel, h("button", { type: "submit", class: "primary" }, "Crear cuenta"))));
-  const close = () => { d.close(); d.remove(); if (opener instanceof HTMLElement) opener.focus(); };
-  cancel.addEventListener("click", close);
-  d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
-  document.body.append(d);
-  d.showModal();
-  input.focus();
+/** Punto 44: alta de un toque, sin formulario ni contraseña. Un solo «Continuar» crea la
+ *  cuenta al instante con un nombre provisional (comprador_xxxx) generado aquí; si alguien
+ *  ya lo tiene, se reintenta con otro. Se marca su origen («demo») al crear — nunca se
+ *  infiere por nombre. El selector de cuentas se queda separado: aquí sólo se crea, allá
+ *  sólo se elige. Devuelve true si la cuenta quedó creada y false si se canceló; con
+ *  {stay: true} no se re-enruta al terminar, para que la pantalla que llamó (Busco) conserve
+ *  el formulario y lo ya escrito. Móvil y accesible: «Cancelar» y Esc devuelven el foco al
+ *  botón que abrió. */
+async function createDemoAccount() {
+  let lastErr;
+  for (let i = 0; i < 4; i++) {
+    const handle = "comprador_" + Math.random().toString(36).slice(2, 6);
+    try { return await api("POST", "/v1/users", { handle }); }
+    catch (err) {
+      lastErr = err;
+      if (!(err.status === 409 || /already taken/i.test(err.message || ""))) throw err;
+    }
+  }
+  throw lastErr;
+}
+function demoSignupDialog(opener, opts) {
+  const stay = opts?.stay === true;
+  return new Promise((resolve) => {
+    $(".demo-signup")?.remove();
+    let settledDialog = false;
+    const done = (ok) => { if (settledDialog) return; settledDialog = true; close(); if (ok && !stay) route(); resolve(ok); };
+    const cancel = h("button", { type: "button", class: "ghost" }, "Cancelar");
+    const d = h("dialog", { class: "confirm demo-signup", "aria-labelledby": "demo-signup-t" },
+      h("h3", { id: "demo-signup-t" }, "Crear tu cuenta"),
+      h("p", {}, "Un toque y listo: creamos tu cuenta ahora mismo, sin formulario ni contraseña, con un nombre provisional como comprador_a41c."),
+      h("div", { class: "actions" }, cancel, h("button", { type: "button", class: "primary", onclick: run(async () => {
+        const r = await createDemoAccount();
+        store.accounts = { ...store.accounts, [r.user.handle]: { token: r.token, id: r.user.id } };
+        const meta = accountMeta();
+        meta[r.user.handle] = { ...(meta[r.user.handle] || {}), demo: true };
+        saveAccountMeta(meta);
+        store.current = r.user.handle;
+        renderAccounts();
+        toast("Cuenta @" + r.user.handle + " lista");
+        done(true);
+      }) }, "Continuar")));
+    const close = () => { d.close(); d.remove(); if (opener instanceof HTMLElement) opener.focus(); };
+    cancel.addEventListener("click", () => done(false));
+    d.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
+    document.body.append(d);
+    d.showModal();
+    d.querySelector(".primary").focus();
+  });
 }
 $("#signup").addEventListener("click", (e) => demoSignupDialog(e.currentTarget));
 
@@ -1415,6 +1430,18 @@ function publish() {
           h("button", { type: "button", class: "busco-photo-btn", onclick: () => { photoData = ""; paintPhoto(); draftFlush(); } }, "Quitar"))));
   paintPhoto();
 
+  // Punto 44: sin cuenta, «Crear cuenta y publicar» abre el alta de un toque en la MISMA
+  // pantalla ({stay: true}): el formulario y lo ya escrito nunca se re-pintan. Creada la
+  // cuenta, el botón pasa a publicar y el envío sale ya con la cuenta nueva.
+  const pubRow = h("div", {}, token()
+    ? h("button", { class: "primary" }, "Publicar lo que busco")
+    : h("button", { class: "primary", onclick: run(async (e) => {
+        const ok = await demoSignupDialog(e.currentTarget, { stay: true });
+        if (!ok || !f.isConnected) return;
+        pubRow.replaceChildren(h("button", { class: "primary" }, "Publicar lo que busco"));
+        f.requestSubmit();
+      }) }, "Crear cuenta y publicar"));
+
   const f = h("form", { class: "stack", onsubmit: run(async (e) => {
     const d = formData(e.target);
     const delivery = [...f.querySelectorAll('input[name="delivery"]:checked')].map((i) => i.value);
@@ -1443,7 +1470,7 @@ function publish() {
     h("div", { class: "busco-group" }, h("span", { class: "busco-group-label" }, h("span", {}, "Entrega ", h("span", { class: "hint" }, "(elige hasta dos)"))), buscoChips({ name: "delivery", type: "checkbox", max: 2, options: BUSCO_DELIVERY })),
     h("label", {}, "Criterios de aceptación", buscoField(h("textarea", { name: "criteria", required: true, placeholder: "Ej.: frenos y luces funcionando; un criterio por línea" }))),
     h("label", {}, "Restricciones", buscoField(h("input", { name: "constraints", placeholder: "Ej.: sólo CDMX, pago contra entrega" }))),
-    h("div", {}, token() ? h("button", { class: "primary" }, "Publicar lo que busco") : h("button", { class: "primary", onclick: () => $("#signup").click() }, "Crear cuenta y publicar")));
+    pubRow);
 
   // Autosalvado del borrador: al escribir (retardo corto para no escribir en cada
   // tecla), al cambiar o quitar la foto, y al salir de la pantalla o recargar
