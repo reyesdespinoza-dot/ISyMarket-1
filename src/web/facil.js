@@ -1046,7 +1046,7 @@ function renderStep1() {
   return h("div", { class: "step-container" },
     h("div", { class: "step-head" },
       h("h1", { tabindex: "-1" }, "Cuéntanos de tu negocio"),
-      h("p", {}, "No necesitas saber nada de computadoras ni diseño. Solo escribe o dicta tu nombre y elige a qué te dedicas."),
+      h("p", {}, "Escribe o dicta el nombre de tu negocio y elige tu giro."),
     ),
 
     h("div", { class: "field" },
@@ -3159,7 +3159,7 @@ function renderStep4() {
 
   return h("div", { class: "step-container" },
     h("div", { class: "step-head" },
-      h("h1", { tabindex: "-1" }, "Contacto y publicar"),
+      h("h1", { tabindex: "-1" }, "Contacto y publicación"),
       h("p", {}, "Pon tu WhatsApp para recibir pedidos, revisa que todo esté completo y publica tu página con un botón."),
     ),
 
@@ -3435,7 +3435,7 @@ function renderChrome() {
     }
     if (next) {
       next.hidden = state.step >= 4;
-      next.textContent = state.step === 3 ? "Ir a publicar" : "Siguiente paso";
+      next.textContent = ["", "Elegir estilo", "Agregar productos", "Revisar mi tienda"][state.step];
     }
     const guideBtn = $("#guide-toggle-btn");
     if (guideBtn) guideBtn.hidden = false;
