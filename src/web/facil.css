@@ -1502,3 +1502,8 @@ body.edit-mode .progress-track { display: none; }
 .holiday-alert-actions .btn-secondary { flex: none; }
 .holiday-alert-actions .text-action { flex: none; }
 @media(max-width:540px){.holiday-alert-title{font-size:14px}.holiday-alert-actions .btn-secondary,.holiday-alert-actions .text-action{min-height:var(--hit)}}
+
+/* Guardar cambios al final del recorrido de Perfil (modo edición desde CoDIA):
+   el botón cierra el panel, ancho completo, tras fotos y datos. */
+.edit-save-row { display: flex; margin-top: 18px; }
+.edit-save-row .btn-primary { flex: 1 1 auto; min-height: 52px; font-size: 1.05rem; }

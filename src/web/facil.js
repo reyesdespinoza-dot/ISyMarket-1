@@ -2124,11 +2124,24 @@ function renderEditProfile() {
       profileField("Descripción corta", "pf-tagline", d.tagline, { maxlength: 140, placeholder: "La frase principal de tu tienda", oninput: bind((v) => { d.tagline = v; }) }),
       profileField("Sobre tu negocio", "pf-about", d.about, { maxlength: 800, textarea: true, placeholder: "Cuenta qué vendes o qué hace especial a tu negocio", oninput: bind((v) => { d.about = v; }) }),
       profileField("Aviso o promoción breve", "pf-promo", d.promoBanner, { maxlength: 120, placeholder: "p. ej. Hoy: 2×1 en cafés de olla", oninput: bind((v) => { d.promoBanner = v; }) }),
-      // Correo y WhatsApp no se editan aquí (pedido de Diego): solo en el
-      // asistente, paso 4. El valor ya guardado se conserva intacto.
+      // Correo y WhatsApp no se editan aquí (pedido de Diego): viven en
+      // «Textos y estilo» de Mi negocio y, para la cuenta, en el resumen de
+      // descubre. El valor ya guardado se conserva intacto.
       profileField("Dirección", "pf-address", d.contact.address, { maxlength: 120, placeholder: "Calle y colonia", oninput: bind((v) => { d.contact.address = v; }) }),
       holidayAlertCard(d.contact, { onChange: () => scheduleServerSync() }),
       hoursEditor(d.contact, { inputId: "pf-hours", onChange: () => scheduleServerSync() }),
+    ),
+    // Guardar cambios al FINAL del recorrido de Perfil (pedido de Diego,
+    // 15-12-2026): ya no vive en la barra superior del editor; así se recorre
+    // todo (fotos y datos) y se cierra guardando.
+    h("div", { class: "edit-save-row" },
+      h("button", {
+        type: "button",
+        class: "btn-primary",
+        id: "pf-save-btn",
+        disabled: state.publishing,
+        onclick: publishStoreNow,
+      }, state.publishing ? "Guardando…" : "Guardar cambios"),
     ),
   );
 }
@@ -3331,7 +3344,9 @@ function renderChrome() {
   // El modo edición tiene su propio cromo compacto (CSS body.edit-mode).
   document.body.classList.toggle("edit-mode", state.editMode);
   if (publishEdits) {
-    publishEdits.hidden = !state.editMode;
+    // El botón «Guardar cambios» vive al final del recorrido de Perfil
+    // (pedido de Diego): la barra superior sólo lleva las secciones.
+    publishEdits.hidden = true;
     publishEdits.disabled = state.publishing;
     publishEdits.textContent = state.publishing ? "Guardando…" : "Guardar cambios";
   }
