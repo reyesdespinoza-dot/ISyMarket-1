@@ -3701,8 +3701,10 @@ function textsTab(ctx) {
         field("Nombre del negocio", "name", { maxlength: 60, required: true }),
         field("Frase", "tagline", { maxlength: 160, placeholder: "Lo que te hace especial, en una línea" }),
         field("Sobre nosotros", "about", { maxlength: 800, rows: 5 }, true),
-        h("div", { class: "fields" }, field("WhatsApp", "contact.whatsapp", { inputmode: "tel" }), field("Teléfono", "contact.phone", { inputmode: "tel" })),
-        h("div", { class: "fields" }, field("Correo", "contact.email", { type: "email" }), field("Dirección", "contact.address", { maxlength: 160 }))),
+        // WhatsApp, teléfono y correo viven en el Perfil del editor
+        // (botón «Perfil» de Mi Tienda): pedido de Diego, 15-12-2026. Aquí
+        // sólo queda la dirección de entrega.
+        h("div", { class: "fields" }, field("Dirección", "contact.address", { maxlength: 160 }))),
       h("section", {},
         h("div", {}, h("div", { class: "eyebrow", style: "margin-bottom:8px" }, "Estilo del sitio"),
           h("div", { class: "swatches", role: "radiogroup", "aria-label": "Estilo del sitio" }, Object.entries(THEMES).map(([v, l]) => h("label", {}, h("input", { type: "radio", name: "theme-pick", value: v, checked: spec.theme === v, onchange: () => { spec.theme = v; mark(); } }), l)))),

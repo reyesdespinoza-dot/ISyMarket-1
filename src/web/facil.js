@@ -144,7 +144,7 @@ const state = {
     logo_url: "",
     cover_url: "",
     cover_art: "",
-    contact: { whatsapp: "", whatsapp_country: WHATSAPP_DEFAULT_COUNTRY, address: "", hours: "", email: "" },
+    contact: { whatsapp: "", whatsapp_country: WHATSAPP_DEFAULT_COUNTRY, address: "", hours: "", email: "", phone: "" },
     framing: {
       logo: { zoom: 1, x: 50, y: 50 },
       cover: { zoom: 1, x: 50, y: 50 },
@@ -488,6 +488,8 @@ async function syncToServerNow({ createIfMissing = false } = {}) {
       },
       contact: {
         whatsapp: whatsappFullNumber(state.draft.contact.whatsapp, state.draft.contact.whatsapp_country) || cleanWhatsAppDigits(state.draft.contact.whatsapp),
+        // Teléfono fijo/de llamadas: sólo dígitos; el server lo valida en sitegen.
+        phone: cleanWhatsAppDigits(state.draft.contact.phone || ""),
         email: state.draft.contact.email.trim(),
         // Dirección y horario viajan juntos en contact.address; el servidor
         // exige ≤160: la dirección manda y el horario se recorta por cláusulas
@@ -2131,9 +2133,39 @@ function renderEditProfile() {
       holidayAlertCard(d.contact, { onChange: () => scheduleServerSync() }),
       hoursEditor(d.contact, { inputId: "pf-hours", onChange: () => scheduleServerSync() }),
     ),
-    // Guardar cambios al FINAL del recorrido de Perfil (pedido de Diego,
-    // 15-12-2026): ya no vive en la barra superior del editor; así se recorre
-    // todo (fotos y datos) y se cierra guardando.
+    // Cierre del recorrido de Perfil (pedido de Diego, 15-12-2026): contacto
+    // movido aquí desde «Textos y estilo» de Mi negocio. Foto arriba, luego
+    // WhatsApp/teléfono y correo, y AL FINAL el botón Guardar cambios.
+    whatsappField(d.contact, { phoneId: "pf-wa", countryId: "pf-wa-country", onChange: () => scheduleServerSync() }),
+    h("div", { class: "field" },
+      h("label", { for: "pf-phone" }, "Teléfono de llamadas (opcional)"),
+      h("input", {
+        id: "pf-phone",
+        class: "input",
+        type: "tel",
+        inputmode: "tel",
+        autocomplete: "tel",
+        maxlength: 20,
+        placeholder: "Ej. 55 1234 5678",
+        value: d.contact.phone || "",
+        oninput: (e) => { d.contact.phone = e.target.value; scheduleServerSync(); },
+      }),
+    ),
+    h("div", { class: "field" },
+      h("label", { for: "pf-email" }, "Correo de tu negocio"),
+      h("input", {
+        id: "pf-email",
+        class: "input",
+        type: "email",
+        inputmode: "email",
+        autocomplete: "email",
+        maxlength: 120,
+        placeholder: "Ej. contacto@tunegocio.mx",
+        value: d.contact.email || "",
+        oninput: (e) => { d.contact.email = e.target.value; scheduleServerSync(); },
+      }),
+      h("span", { class: "field-help" }, "Llegan ahí los avisos de tus pedidos; no se muestra en tu página."),
+    ),
     h("div", { class: "edit-save-row" },
       h("button", {
         type: "button",
@@ -3787,6 +3819,7 @@ async function hydrateExistingSite(siteId) {
         address,
         hours,
         email: sp.contact?.email || "",
+        phone: sp.contact?.phone || "",
       },
       faq: Array.isArray(sp.faq) ? sp.faq : [],
       products: Array.isArray(s.products) ? s.products.map((p) => {
