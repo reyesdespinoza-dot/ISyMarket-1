@@ -25,7 +25,8 @@ test("Studio keeps each photo group independent and accepts a replacement withou
     ],
   }];
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: req => h.app(req) });
-  const browser = await chromium.launch({ executablePath: process.env.CHROME || "/usr/bin/google-chrome", headless: true });
+  const CHROME = process.env.CHROME || (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "/usr/bin/google-chrome");
+  const browser = await chromium.launch({ executablePath: CHROME, headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, reducedMotion: "reduce", colorScheme: "dark" });
     page.setDefaultTimeout(8000);
