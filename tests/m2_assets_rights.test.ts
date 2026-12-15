@@ -244,6 +244,17 @@ describe("M2: Semantic ImageResolver, RightsGate & AssetRegistry (ASSET-01..ASSE
     const fakeJpg = new TextEncoder().encode("<html><body>not an image</body></html>");
     expect(() => validateImageBinary(fakeJpg, "image/jpeg")).toThrow(/magic bytes/);
 
+    // Valid PNG carrying XMP/C2PA <?xml metadata in the first 2 KB is accepted (e.g. GPT-Image / cameras)
+    const xmpChunk = new TextEncoder().encode('iTXtXML:com.adobe.xmp<?xml version="1.0"?><x:xmpmeta/>');
+    const pngWithXmp = new Uint8Array(png.length + xmpChunk.length);
+    pngWithXmp.set(png, 0);
+    pngWithXmp.set(xmpChunk, png.length);
+    expect(validateImageBinary(pngWithXmp).mime).toBe("image/png");
+
+    // Plain XML/SVG without declaredMime is still rejected as SVG
+    const plainSvg = new TextEncoder().encode('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    expect(() => validateImageBinary(plainSvg)).toThrow(/SVG uploads are disabled/);
+
     // Prompt injection & HTML in OFF candidate metadata are sanitized and marked untrusted_data: true
     const search = await searchAssetCandidates({ gtin: "7501031311309", brand: "Pepsi", name: "Pepsi Original 600 ml" });
     const off = search.candidates.find((c) => c.candidate_id === "fix_pepsi_600_off_review")!;

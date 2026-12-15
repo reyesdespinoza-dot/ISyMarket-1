@@ -1,0 +1,42 @@
+{
+  "@openai/codex:0.177.4-darwin-arm64": {
+    "sha512": "3oTLmYi96o82dAFaxdxj0k1csY1Jw4if54aIrYUB1rE5UWNPv/mLzCQW9R4HjsVkuAOn4PUltYc41IJMDBh/9Q==",
+    "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-darwin-arm64.tgz"
+  },
+  "@openai/codex:0.177.4-darwin-x64": {
+    "sha512": "bOV0V5q7fUYrZngA2WTbhifGigA1OR4ihub5oBkiokG8uBtoeBoZm7cg4icYQPhqpcB/tuR2doKMa9xZKSFpuQ==",
+    "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-darwin-x64.tgz"
+  },
+  "@openai/codex:0.177.4-linux-arm64": {
+    "sha512": "vjnkpPe0ZsQRgJSin3gjQ7pxkwXwjNKl6JCVna1aATurelz76ezktRGvjhkZY+T8GK/bGsjFiBgVAtOXt1nM1Q==",
+    "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-linux-arm64.tgz"
+  },
+  "@openai/codex:0.177.4-linux-x64": {
+    "sha512": "DRvCCqRt4krDATyxcEYVHHniCshGkSlDOAyZXp0APe1y9F3ZFlDnNKZSnGVtQVUPhjR/h5t4GeT8jCp/kUnfFw==",
+    "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-linux-x64.tgz"
+  },
+  "@openai/codex:0.177.4-win32-x64": {
+    "sha512": "DYswDG//5F6E1/a5g16ymZV5lx5/zdhiY0tIMGqj2mYOD2/LO3/ymubqjP/HFdMfYv3Lx30mYrz8Fx/YscL+dg==",
+    "url": "https://registry.npmjs.org/@openai/codex/-/codex-0.177.4-win32-x64.tgz"
+  },
+  "@oven/bun-darwin-aarch64:1.4.2": {
+    "sha512": "MXdZkP1featqxZ+/VTXWG1BVjM4OGBehVY2Q88EeUj/7L0UMeCGItmyPYTN+wxvlGJ6F66JEtzsw+GvQWewnag==",
+    "url": "https://registry.npmjs.org/@oven/bun-darwin-aarch64/-/bun-darwin-aarch64-1.4.2.tgz"
+  },
+  "@oven/bun-darwin-x64:1.4.2": {
+    "sha512": "gZTxZuLjkUhAWjTETu3tw0WhsEdNkJ64daj60ybhPf835a2yollV3yTkK9JozvzKPx4TRFzLSl8C+U525pxVbw==",
+    "url": "https://registry.npmjs.org/@oven/bun-darwin-x64/-/bun-darwin-x64-1.4.2.tgz"
+  },
+  "@oven/bun-linux-aarch64:1.4.2": {
+    "sha512": "3BBP9ovJ2RGHFH6Ae1CAtxNtG1+YY6GD6rmYbsUosoAk9+OEl6zeDQ/k4fBkc6dYOJCtWnx8hUxzNzQATSmvYQ==",
+    "url": "https://registry.npmjs.org/@oven/bun-linux-aarch64/-/bun-linux-aarch64-1.4.2.tgz"
+  },
+  "@oven/bun-linux-x64:1.4.2": {
+    "sha512": "9/E/UXOTpSo3YsV5g+FhtTd/qTpiWoKuxS12cqtuYA1ssu9fRAoPQnipFgGyck3tWO63iUdxBiygq+kELFawng==",
+    "url": "https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.4.2.tgz"
+  },
+  "@oven/bun-windows-x64:1.4.2": {
+    "sha512": "+bN6OuVld/9diT/RLSXSW7JE6CvNE3gL9XsAEjULi1nUsXd6DNO6GuA9jNdNb3r8PdJFnYHr5aypNV1Oj3Rd9g==",
+    "url": "https://registry.npmjs.org/@oven/bun-windows-x64/-/bun-windows-x64-1.4.2.tgz"
+  }
+}

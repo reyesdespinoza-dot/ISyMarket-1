@@ -90,16 +90,21 @@ Capturas del 3 de diciembre de 2026 en modo de prueba.
 
 <a id="inicio-rapido"></a>
 
-## Prueba local
+## Prueba local para el jurado
 
-Con [Bun](https://bun.sh/) instalado, abre una terminal Bash en la raíz del repositorio. Inicia el servidor con datos de prueba y mantén abierta la terminal.
+Para ver al comprador y al comercio en la misma pantalla, abre una terminal en la carpeta que contiene `wizard`. Necesitas Python 3.10 o posterior y conexión a internet.
 
 ```bash
-bun install --frozen-lockfile
-ISYMARKET_DEV_SIGNUP=1 PEY_MODE=fixture ISYMARKET_DB=data/demo.sqlite bun --no-env-file src/api/main.ts
+python3 wizard setup --no-codex
 ```
 
-Abre [Modo Fácil](http://127.0.0.1:8787/facil) para crear una tienda o [Studio](http://127.0.0.1:8787/studio) para editarla. Los pagos se simulan en tu equipo. Puedes explorar la tienda sin conectar un modelo.
+Mantén abierta la terminal. En [Configuración](http://127.0.0.1:18842/setup) elige **Mensajes → Probar ahora**. La panadería de ejemplo simula Linq y Pey. Puedes completar el pedido sin iniciar sesión, enviar mensajes reales ni mover dinero.
+
+1. **Cliente.** Pulsa **Buscar cerca → Elegir Horno → Pedir pan · $15 → Sí**. El pedido incluye dos bolillos de $2.50 y una concha de $10.
+2. **Panadería.** Pulsa **Proponer tiempo**. Regresa al chat, acepta con **Sí** y pulsa **Simular pago**.
+3. **Entrega.** En la bandeja, pulsa **Preparar → Marcar listo → Entregar**. Comprueba que el cliente recibe los avisos en el chat.
+
+Para probar CoDiA con tu cuenta, ejecuta `python3 wizard setup` y sigue la [guía de conexión](GUIA.md#jurado). Cada proveedor gestiona su propio acceso.
 
 <a id="arquitectura"></a>
 
@@ -116,7 +121,14 @@ Abre [Modo Fácil](http://127.0.0.1:8787/facil) para crear una tienda o [Studio]
 <details>
 <summary>Desarrollo local, pruebas y configuración</summary>
 
-El repositorio fija la versión de Bun en [package.json](package.json). El alta rápida de cuentas es para desarrollo local. El modo `fixture` usa pagos simulados. Por defecto, `PEY_MODE` está en `off`.
+Usa [Bun](https://bun.sh/) y una terminal compatible con Bash. El repositorio fija la versión de Bun en [package.json](package.json).
+
+```bash
+bun install --frozen-lockfile
+ISYMARKET_DEV_SIGNUP=1 PEY_MODE=fixture ISYMARKET_DB=data/demo.sqlite bun --no-env-file src/api/main.ts
+```
+
+Abre [Inicio](http://127.0.0.1:8787/), [Modo Fácil](http://127.0.0.1:8787/facil) o [Studio](http://127.0.0.1:8787/studio). El alta rápida de cuentas es para desarrollo local. El modo `fixture` usa pagos simulados. Por defecto, `PEY_MODE` está en `off`.
 
 Para habilitar la búsqueda por código postal, ejecuta `bun run scripts/build_cp_catalog.ts`. También puedes seleccionar estado y municipio manualmente.
 

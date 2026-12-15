@@ -1,0 +1,6 @@
+# ISyMarket · Python 3.10+ (solo biblioteca estándar, sin paquetes de pip).
+# El asistente lee estas versiones y verifica las descargas con scripts/jury-tools.json.
+# bun==1.4.2
+# codex==0.177.4
+# Las dependencias de la aplicación se instalan desde package.json y bun.lock.
+# Ejecuta python3 wizard setup desde la raíz.

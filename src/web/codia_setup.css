@@ -48,3 +48,24 @@
   #codia-dialog nav button { grid-template-columns: 28px 1fr; padding-inline: 6px; text-align: left; }
   #codia-dialog nav svg { width: 24px; height: 24px; }
 }
+
+#codia-dialog .cd-client, #codia-dialog .cd-controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+#codia-dialog .cd-client {
+  justify-content: space-between; border-block-start: 1px solid var(--border);
+  padding: 14px 0;
+}
+#codia-dialog .cd-client strong { font-size: 17px; }
+#codia-dialog .cd-client small { display: block; color: var(--muted); font-size: 13px; }
+#codia-dialog .cd-pin {
+  display: block; border: 1px solid var(--border-strong); border-radius: 12px;
+  text-align: center; padding: 16px; color: var(--accent); background: var(--bg);
+  letter-spacing: .22em; font: 600 30px var(--mono);
+}
+#codia-dialog footer { flex-wrap: wrap; }
+.cd-memory {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px 4px 2px;
+  font: 12px/1.45 var(--sans); color: var(--muted); cursor: pointer;
+}
+.cd-memory input { accent-color: var(--accent); flex: none; margin: 2px 0; }

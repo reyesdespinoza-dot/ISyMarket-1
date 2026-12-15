@@ -105,6 +105,7 @@ export class HttpPeyClient implements PeyClient {
     try {
       res = await fetch(this.baseUrl + path, {
         method,
+        redirect: "error",
         headers: { authorization: `Bearer ${this.apiKey}`, "content-type": "application/json", accept: "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(this.timeoutMs),
@@ -213,9 +214,12 @@ export class HttpPeyClient implements PeyClient {
     const r = await this.req("GET", `/bank-account/${encodeURIComponent(id)}`);
     if (r.status === 404) return null;
     if (r.status !== 200) throw new PeyError("REJECTED", r.status, r.json?.error?.type ?? null, "bank account lookup failed");
+    const status = typeof r.json?.codiStatus === "string" ? r.json.codiStatus.toUpperCase() : "";
+    if (typeof r.json?.id !== "string" || r.json.id.toUpperCase() !== id.toUpperCase() || !["PENDING","PROCESSING","ACTIVE","ERROR"].includes(status))
+      throw new PeyError("UNAVAILABLE", r.status, null, "invalid bank account response");
     return {
-      id: String(r.json.id),
-      codiStatus: (r.json.codiStatus as PeyBankAccount["codiStatus"]) ?? "PENDING",
+      id: r.json.id,
+      codiStatus: status,
       ...(typeof r.json.alias === "string" ? { alias: r.json.alias } : {}),
       ...(typeof r.json.name === "string" ? { name: r.json.name } : {}),
       ...(typeof r.json.clabe === "string" ? { clabe: r.json.clabe } : {}),

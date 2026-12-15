@@ -4,7 +4,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AgyBackend, ClaudeCodeBackend, CodexBackend, FixtureBackend, MAX_TOOL_CALLS, NimBackend, parseAgySpec, sessionDone, workbenchFromEnv, type AgentBackend, type WorkbenchConfig } from "../src/agents/workbench";
+import { AgyBackend, ClaudeCodeBackend, CodexBackend, FixtureBackend, NimBackend, parseAgySpec, sessionDone, workbenchFromEnv, type AgentBackend, type WorkbenchConfig } from "../src/agents/workbench";
 import { openDb } from "../src/core/db";
 import { createApp } from "../src/api/server";
 import { harness, type Client } from "./helpers";
@@ -177,7 +177,41 @@ test("NIM: request shape, hostile tool calls are refused as data, validation hol
   expect(seen[1]!.body.messages.at(-1).role).toBe("tool");
 });
 
-test("NIM: a looping agent is stopped at the tool-call cap; provider errors do not leak the key", async () => {
+test("NIM: a long brief and over 30 rounds of distinct work reach the final answer", async () => {
+  const h = harness(undefined, { workbench: cfg([nim()]) });
+  const s = await store(h);
+  let round = 0;
+  const task = "Panadería artesanal ".repeat(300) + "No publiques.";
+  script = body => {
+    if (++round === 1) expect(body.messages[1].content).toContain(task);
+    return round <= 36 ? reply(null, [call("site_update_spec", { patch: { tagline: `Pan ${round}` } })]) : reply("Terminado");
+  };
+  const r = await s.u.call("POST", `/v1/sites/${s.siteId}/agent-sessions`, { backend: "nim", task });
+  await finish(r.json.id);
+  const session = (await s.u.call("GET", `/v1/agent-sessions/${r.json.id}`)).json;
+  expect([session.status, session.tool_calls, session.result]).toEqual(["DONE", 36, "Terminado"]);
+  expect((await s.u.call("GET", `/v1/sites/${s.siteId}`)).json.spec.tagline).toBe("Pan 36");
+});
+
+test("history rejects cycles across document reads but allows undo after a new edit", async () => {
+  const h = harness(undefined, { workbench: cfg([nim()]) });
+  const s = await store(h);
+  const edit = (value: string) => call("document_patch", { ops: [
+    { op: "node.set_text", node_id: "hero_main", field: "title", value },
+  ] });
+  const steps = [edit("Luna"), call("document_undo", {}), call("document_get", {}), call("document_redo", {}),
+    call("document_undo", {}), edit("Trigo"), call("document_undo", {})];
+  let i = 0;
+  script = () => i < steps.length ? reply(null, [steps[i++]]) : reply("Listo");
+  const r = await s.u.call("POST", `/v1/sites/${s.siteId}/agent-sessions`, { backend: "nim", task: "Revisa el documento" });
+  await finish(r.json.id);
+  const session = (await s.u.call("GET", `/v1/agent-sessions/${r.json.id}`)).json;
+  const results = session.events.filter((e: any) => e.kind === "tool_result");
+  expect(results.map((e: any) => e.data.ok)).toEqual([true, true, true, true, false, true, true]);
+  expect(results[4].data.result.error.code).toBe("HISTORY_LOOP");
+});
+
+test("NIM: identical rounds without progress stop, provider errors do not leak the key", async () => {
   const h = harness(undefined, { workbench: cfg([nim()]) });
   const s = await store(h);
   script = () => reply(null, [call("site_get", {})]);
@@ -186,7 +220,7 @@ test("NIM: a looping agent is stopped at the tool-call cap; provider errors do n
   expect((await s.u.call("POST", `/v1/sites/${s.siteId}/agent-sessions`, { backend: "nim", task: "otra más" })).status).toBe(409);
   await finish(r.json.id);
   const looped = (await s.u.call("GET", `/v1/agent-sessions/${r.json.id}`)).json;
-  expect([looped.status, looped.result.split(":")[0], looped.tool_calls]).toEqual(["FAILED", "TOO_MANY_STEPS", MAX_TOOL_CALLS + 1]);
+  expect([looped.status, looped.result.split(":")[0], looped.tool_calls]).toEqual(["FAILED", "AGENT_STALLED", 4]);
   expect(h.db.query("SELECT count(*) AS n FROM api_tokens WHERE label = 'workbench' AND revoked_at IS NULL").get()).toEqual({ n: 0 });
 
   script = () => Response.json({ error: { message: "bad key nvapi-test-key" } }, { status: 401 });

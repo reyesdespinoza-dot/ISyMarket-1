@@ -1,14 +1,20 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" class="market-panel">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f6f2ea" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b120f" media="(prefers-color-scheme: dark)">
 <title>ISyMarket — Tiendas, Mercado y Cobros CoDi vía Pey</title>
-<link rel="preload" href="/font-inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/font-fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="app.js" fetchpriority="high">
+<link rel="preload" href="/font-inter.woff2" as="font" type="font/woff2" crossorigin fetchpriority="low">
+<link rel="preload" href="./font-fraunces-text.woff2" as="font" type="font/woff2" crossorigin fetchpriority="low">
 <link rel="stylesheet" href="app.css">
+<link rel="modulepreload" href="galeria.js">
+<link rel="modulepreload" href="galeria_datos.js">
+<link rel="modulepreload" href="escaparate.js">
+<link rel="modulepreload" href="avisos.js">
+<link rel="modulepreload" href="destino.js">
 <link rel="stylesheet" href="avisos.css">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="isymarket.webmanifest">
@@ -94,6 +100,7 @@
 <div role="region" aria-label="Notificaciones">
   <div id="toast" role="status" aria-live="polite"></div>
 </div>
+<script src="config_inicio.js" type="module"></script>
 <script src="app.js" type="module"></script>
 </body>
 </html>

@@ -2,8 +2,7 @@
 // Everything from the server or agent is inserted as text (no innerHTML).
 
 import { renderMarkdown } from "/studio_md.js";
-import { renderLocalPreviewHtml } from "./facil_logic.js";
-import { installCodiaSetup } from "./codia_setup.js";
+import { installModelPicker } from "./model_picker.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -65,6 +64,8 @@ const TOOL_LABELS = {
   "catalog.propose_change": "Proponiendo cambio de catálogo",
   "assets.search_candidates": "Buscando imágenes con licencia",
   "assets.generate_image": "Creando una imagen para tu producto",
+  codex_image: "Generando ilustración con GPT",
+  site_search_web_templates: "Buscando plantillas de referencia",
   "assets.suggest_external_prompt": "Preparando la imagen para tu cuenta de Gemini",
   "assets.get_rights": "Verificando derechos de imagen",
   "assets.propose_assign": "Proponiendo imagen para producto",
@@ -131,7 +132,11 @@ const TEXT_FIELD_LABELS = {
 };
 
 const BACKEND_LABELS = {
-  codia: "CoDiA Diseñador · ChatGPT",
+  codia: "CoDiA · Workspace Agents",
+  "personal-codex": "ChatGPT · Codex",
+  "personal-claude": "Claude Code",
+  "personal-grok": "Grok",
+  "personal-agy": "Google · Antigravity",
   agy: "AGY (Antigravity)",
   nim: "NVIDIA NIM",
   "claude-code": "Claude Code",
@@ -182,6 +187,7 @@ const state = {
   account: null, // { handle, name, token, providerId }
   backends: [],
   selectedBackend: "",
+  reasoningEffort: "",
   sites: [],
   activeSiteId: null,
   activeSite: null,
@@ -205,7 +211,6 @@ const state = {
   viewport: "desktop",
   threads: {}, // siteId -> [{ role, text, backend, status, steps: [], error }]
   runningSessionId: null,
-  pollTimer: null,
   isSubmitting: false,
 };
 
@@ -217,6 +222,7 @@ function loadSaved() {
       state.activeSiteId = raw.activeSiteId || null;
       state.threads = raw.threads || {};
       state.selectedBackend = raw.selectedBackend || "";
+      state.reasoningEffort = raw.reasoningEffort || "";
     }
   } catch {}
 }
@@ -228,6 +234,7 @@ function save() {
       activeSiteId: state.activeSiteId,
       threads: state.threads,
       selectedBackend: state.selectedBackend,
+      reasoningEffort: state.reasoningEffort,
     }));
   } catch {}
 }
@@ -304,7 +311,22 @@ async function ensureClientAccount() {
 function backendOptions() {
   const opts = [];
   for (const b of state.backends) {
-    if (b.id === "agy" && Array.isArray(b.models) && b.models.length) {
+    if (b.id === "personal-codex" || b.id === "personal-agy") {
+      const models = b.catalog || [];
+      const recommended = models.find(m => m.isDefault);
+      const pretty = m => b.id === "personal-codex" ? m.label.replace(/-(Astra|Sol|Luna|Terra)$/i, " $1") : m.label;
+      const fallbackDetail = b.id === "personal-agy" ? "De Antigravity" : "De Codex";
+      opts.push({ value: b.id, label: "Automático", detail: recommended ? pretty(recommended) : fallbackDetail,
+        short: recommended ? "Auto · " + pretty(recommended) : BACKEND_LABELS[b.id],
+        explicit: recommended && b.id + "::" + recommended.id, efforts: recommended?.efforts, defaultEffort: recommended?.defaultEffort });
+      for (const m of models) opts.push({ value: b.id + "::" + m.id, label: pretty(m),
+        efforts: m.efforts, defaultEffort: m.defaultEffort });
+    } else if (b.id === "personal-claude") {
+      for (const model of b.models || ["default"]) {
+        opts.push(model === "default" ? { value: b.id, label: "Claude Code" }
+          : { value: b.id + "::" + model, label: "Claude · " + model[0].toUpperCase() + model.slice(1) });
+      }
+    } else if (b.id === "agy" && Array.isArray(b.models) && b.models.length) {
       for (const spec of b.models) {
         const [slot, model] = spec.includes(":") ? spec.split(":", 2) : ["primary", spec];
         const pretty = AGY_MODEL_SHORT[model] || model;
@@ -335,7 +357,8 @@ async function refreshBackends() {
     if (!opts.some((o) => o.value === state.selectedBackend)) {
       const agyDef = state.backends.find((b) => b.id === "agy");
       const nimDef = state.backends.find((b) => b.id === "nim");
-      const pref = opts.find(o => o.value === "codia")?.value
+      const pref = opts.find(o => o.value.startsWith("personal-"))?.value
+        || opts.find(o => o.value === "codia")?.value
         || (agyDef?.models?.length ? `agy::${agyDef.model || agyDef.models[0]}` : null)
         || (nimDef?.models?.length ? `nim::${nimDef.model || nimDef.models[0]}` : null)
         || opts.find((o) => o.value === "claude-code")?.value
@@ -343,6 +366,7 @@ async function refreshBackends() {
         || opts[0]?.value
         || "";
       state.selectedBackend = pref;
+      state.reasoningEffort = "";
       save();
     }
   } catch {
@@ -359,24 +383,138 @@ function studioUnavailable() {
 
 function renderBackends() {
   const sel = $("#backend-select");
-  const dot = $("#backend-dot");
+
   sel.replaceChildren();
   if (!state.account) {
     sel.append(h("option", { value: "" }, "Agente automático"));
-    dot.className = "backend-dot";
+    picker.render();
+    renderExploreMenu();
     return;
   }
   const opts = backendOptions();
   if (!opts.length) {
     sel.append(h("option", { value: "" }, "Sin agente configurado"));
-    dot.className = "backend-dot warn";
+    picker.render();
+    renderExploreMenu();
     return;
   }
   for (const o of opts) {
     sel.append(h("option", { value: o.value, selected: o.value === state.selectedBackend }, o.label));
   }
   sel.value = state.selectedBackend;
-  dot.className = "backend-dot";
+  picker.render();
+  renderExploreMenu();
+}
+
+function setExploreOpen(open) {
+  const btn = $("#explore-btn");
+  const menu = $("#explore-menu");
+  if (!btn || !menu) return;
+  if (open) renderExploreMenu();
+  menu.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  if (open) menu.querySelector("input, textarea")?.focus();
+}
+
+function renderExploreMenu() {
+  const menu = $("#explore-menu");
+  if (!menu) return;
+  const hasCodex = state.backends.some((b) => b.id === "personal-codex");
+  const busy = Boolean(state.runningSessionId || state.isSubmitting);
+
+  const photoInput = h("input", {
+    type: "text",
+    class: "explore-input",
+    id: "explore-photo-input",
+    maxlength: "90",
+    placeholder: "Ej. concha pan dulce, dona de chocolate",
+    "aria-label": "Describe la foto que quieres buscar",
+  });
+  const submitPhoto = () => {
+    const q = photoInput.value.trim();
+    if (q.length < 2) return toast("Escribe al menos 2 caracteres para buscar fotos.");
+    setExploreOpen(false);
+    sendPrompt(`Busca fotos de internet con licencia para: ${q}. Muéstrame opciones para elegir.`);
+  };
+  photoInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      submitPhoto();
+    }
+  });
+
+  const searchSection = h("div", { class: "explore-section" },
+    h("div", { class: "explore-section-head" },
+      h("strong", {}, "Buscar fotos"),
+      h("small", {}, "Openverse y Wikimedia"),
+    ),
+    h("div", { class: "explore-row" },
+      photoInput,
+      h("button", {
+        type: "button",
+        class: "primary-btn",
+        disabled: busy,
+        onclick: submitPhoto,
+      }, "Buscar"),
+    ),
+  );
+
+  let gptSection;
+  if (hasCodex) {
+    const gptInput = h("textarea", {
+      class: "explore-textarea",
+      id: "explore-gpt-input",
+      rows: "2",
+      maxlength: "400",
+      placeholder: "Ej. Ilustración cálida de un bigote de pan dulce sobre mesa de madera",
+      "aria-label": "Describe la ilustración que quieres generar con GPT",
+    });
+    const submitGpt = () => {
+      const desc = gptInput.value.trim();
+      if (desc.length < 2) return toast("Describe la ilustración en al menos 2 caracteres.");
+      const codexSel = state.selectedBackend.startsWith("personal-codex::")
+        ? state.selectedBackend
+        : "personal-codex";
+      setExploreOpen(false);
+      sendPrompt(desc, {
+        mode: "image",
+        backendOverride: codexSel,
+        displayText: `Generar ilustración: ${desc}`,
+      });
+    };
+    gptInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        submitGpt();
+      }
+    });
+    gptSection = h("div", { class: "explore-section", id: "explore-gpt-section" },
+      h("div", { class: "explore-section-head" },
+        h("strong", {}, "Generar con GPT"),
+        h("small", {}, "Ilustración con tu cuenta"),
+      ),
+      gptInput,
+      h("div", { class: "explore-actions" },
+        h("button", {
+          type: "button",
+          class: "primary-btn",
+          id: "explore-gpt-submit",
+          disabled: busy,
+          onclick: submitGpt,
+        }, "Generar"),
+      ),
+    );
+  } else {
+    gptSection = h("div", { class: "explore-section", id: "explore-gpt-section" },
+      h("div", { class: "explore-section-head" },
+        h("strong", {}, "Generar con GPT"),
+        h("small", {}, "Requiere Codex"),
+      ),
+      h("p", { class: "explore-note" }, "Conecta tu cuenta de ChatGPT · Codex para crear ilustraciones originales desde aquí."),
+    );
+  }
+
+  menu.replaceChildren(searchSection, gptSection);
 }
 
 async function refreshSites() {
@@ -444,7 +582,7 @@ async function loadActiveSite(siteId, openArtifact = false) {
         restored.push({
           role: "assistant",
           text: s.result || (s.status === "DONE" ? "Cambios aplicados en el borrador." : `Conversación: ${SESSION_STATUS_LABELS[String(s.status || "UNKNOWN").toUpperCase()] || "Sin estado"}`),
-          backend: s.backend,
+          backend: s.model && s.model !== "default" && s.backend.startsWith("personal-") ? s.backend + "::" + s.model : s.backend,
           status: String(s.status || "UNKNOWN").toUpperCase(),
           steps: [],
         });
@@ -528,7 +666,7 @@ function setArtifactOpen(open) {
 
 function renderRail() {
   const accountButton = $("#codia-account");
-  if (accountButton) accountButton.textContent = state.backends.some(b => b.id === "codia") ? "Gestionar CoDiA" : "Configurar CoDiA";
+  if (accountButton) accountButton.textContent = state.backends.some(b => b.id === "codia" || b.id.startsWith("personal-")) ? "Gestionar CoDiA" : "Configurar CoDiA";
   const easyLink = document.querySelector('.rail a[href*="facil"]');
   if (easyLink) {
     const base = isPagesDemo ? "./facil.html" : "/facil";
@@ -617,7 +755,7 @@ function renderMessages(forceScroll = false) {
   const composer = $("#composer");
   if (composer) composer.dataset.firstRun = thread.length ? "false" : "true";
 
-  const editing = Boolean(state.activeSite && (editSiteId === state.activeSite.id || isPagesDemo || state.selectedBackend === "codia"));
+  const editing = Boolean(state.activeSite && (editSiteId === state.activeSite.id || isPagesDemo || state.selectedBackend === "codia" || state.selectedBackend.startsWith("personal-")));
   if (!thread.length || (editing && agentUnavailable)) {
     const facilBase = isPagesDemo ? "./facil.html" : "/facil";
     const facilHref = state.activeSiteId
@@ -630,9 +768,9 @@ function renderMessages(forceScroll = false) {
     box.append(h("div", { class: "welcome" },
       h("h1", {}, editing ? "CoDiA Diseñador" : "¿Qué tienda vamos a construir hoy?"),
       h("p", { class: "welcome-sub" }, editing ? editIntro : agentUnavailable
-        ? "En esta versión no hay un agente de Studio activo. Puedes crear y publicar tu tienda con el asistente Modo Fácil."
+        ? state.config.codia_local ? "Elige tu cuenta de ChatGPT, Claude Code, Grok o Antigravity para crear o editar tu tienda con CoDiA." : "En esta versión no hay un agente de Studio activo. Puedes crear y publicar tu tienda con el asistente Modo Fácil."
         : "Escríbeme abajo qué vendes, con tus palabras. Yo armo el borrador —textos, fotos y catálogo— y tú decides cuándo se publica. Si prefieres ver de dónde partir, empieza con un ejemplo."),
-      agentUnavailable || !state.backends.some(b => b.id === "codia")
+      agentUnavailable || !state.backends.some(b => b.id === "codia" || b.id.startsWith("personal-"))
         ? h("button", { type: "button", class: "primary-btn", id: "connect-codia", onclick: () => codia.open() }, "Conectar CoDiA")
         : null,
       ...(!agentUnavailable ? [h("div", { class: "examples", role: "group", "aria-label": editing ? "Ideas para editar tu tienda" : "Ejemplos de tienda para empezar" },
@@ -665,7 +803,7 @@ function renderMessages(forceScroll = false) {
     if (!thread.length) return;
   }
 
-  for (const turn of thread) {
+  for (const [index, turn] of thread.entries()) {
     if (turn.role === "user") {
       const kids = [];
       if (turn.photos?.length) {
@@ -680,23 +818,24 @@ function renderMessages(forceScroll = false) {
 
     const parts = [
       h("div", { class: "agent-head" },
-        h("span", { class: "agent-avatar" }, "IA"),
-        h("span", {}, turn.backend?.startsWith("nim::") ? turn.backend.slice(5) : (BACKEND_LABELS[turn.backend] || turn.backend || "Agente ISyMarket")),
+        h("span", { class: "agent-avatar" }, "Co", h("span", {}, "DiA")),
+        h("span", {}, turn.backend?.startsWith("nim::") ? turn.backend.slice(5) : (BACKEND_LABELS[turn.backend] || backendOptions().find(o => o.value === turn.backend)?.label || turn.backend || "Agente ISyMarket")),
       ),
     ];
 
-    if (turn.steps?.length || turn.status === "RUNNING") {
-      const running = turn.status === "RUNNING";
-      const label = running
-        ? (turn.steps?.length ? `Ejecutando (${turn.steps.length} pasos)…` : "Pensando y preparando herramientas…")
-        : `Completado en ${turn.steps.length} ${turn.steps.length === 1 ? "paso" : "pasos"}`;
-      const det = h("details", { class: "trace", open: running },
+    const running = turn.status === "RUNNING";
+    const completed = !turn.error && ["DONE", "SUCCEEDED"].includes(turn.status);
+    if (turn.steps?.length || running) {
+      const label = running ? "CoDiA está trabajando…"
+        : completed ? "Completado" : turn.status === "CANCELLED" ? "Detenido" : "Tarea interrumpida";
+      const det = h("details", { class: "trace", open: turn.showActivity,
+        ontoggle: () => { if (det.isConnected) turn.showActivity = det.open; } },
         h("summary", {},
           h("span", { class: "trace-left" },
-            running ? h("span", { class: "spinner" }) : h("span", { class: "dot ok" }),
+            running ? h("span", { class: "spinner" }) : h("span", { class: completed ? "dot ok" : "dot warn" }),
             h("span", {}, label),
           ),
-          h("span", {}, running ? "en curso" : "ver pasos"),
+          h("span", {}, "Actividad"),
         ),
         h("div", { class: "trace-steps" }, ...(turn.steps || []).map((st) =>
           h("div", { class: "trace-step" },
@@ -708,8 +847,20 @@ function renderMessages(forceScroll = false) {
       parts.push(det);
     }
 
+    const oldLimit = turn.text?.startsWith("TOO_MANY_STEPS:");
     if (turn.text) {
-      parts.push(h("div", { class: "agent-body" + (turn.error ? " err" : "") }, renderMarkdown(turn.text, document)));
+      const message = oldLimit ? "El turno anterior se interrumpió. Puedes retomar el encargo desde el borrador actual." : turn.text;
+      parts.push(h("div", { class: "agent-body" + (turn.error && !oldLimit ? " err" : "") }, renderMarkdown(message, document)));
+    }
+    const previous = thread[index - 1];
+    if (!agentUnavailable && oldLimit && previous?.role === "user" && previous.text) {
+      parts.push(h("button", { type: "button", class: "pill-btn", onclick: () => {
+        const prompt = $("#prompt");
+        if (prompt.value.trim()) return toast("Guarda o envía primero el mensaje que estás escribiendo.");
+        prompt.value = "Retoma el encargo original. Revisa el borrador y completa solo lo pendiente. Conserva las fotos elegidas y evita duplicar productos. No publiques.\n\n" + previous.text;
+        autoSizePrompt();
+        prompt.focus();
+      } }, "Retomar encargo"));
     }
 
     if (turn.templateCards?.length) {
@@ -718,10 +869,10 @@ function renderMessages(forceScroll = false) {
 
     if (turn.photoPickers?.length) {
       for (const picker of turn.photoPickers) {
-        if (picker?.candidates?.length) parts.push(renderChatPhotoPicker(turn, picker));
+        if (picker?.candidates) parts.push(renderChatPhotoPicker(picker));
       }
     } else if (turn.photoPicker?.candidates?.length) {
-      parts.push(renderChatPhotoPicker(turn, turn.photoPicker));
+      parts.push(renderChatPhotoPicker(turn.photoPicker));
     }
 
     if (turn.geminiCards?.length || turn.geminiCard?.prompt) {
@@ -891,12 +1042,15 @@ function renderArtifact() {
     const show = (html) => {
       if (site === state.activeSite && state.artifactTab === "preview" && frame.srcdoc !== html) frame.srcdoc = html;
     };
+    const showLocal = () => import("./facil_logic.js")
+      .then(({ renderLocalPreviewHtml }) => show(renderLocalPreviewHtml(draft)))
+      .catch(() => toast("No se pudo cargar la vista previa local."));
     if (localStorage.getItem("ism.pages.editor.v1." + site.id)) {
       import("./pages_editor.js").then(({ previewDraft }) => show(previewDraft(site))).catch(() => {
-        show(renderLocalPreviewHtml(draft));
+        showLocal();
         toast("No se pudo cargar el diseño del borrador.");
       });
-    } else show(renderLocalPreviewHtml(draft));
+    } else showLocal();
     ext.hidden = !isPublished;
     if (isPublished) ext.href = window.isymarketDemoStoreUrl(site.slug);
     status.textContent = "Vista previa del borrador";
@@ -964,6 +1118,7 @@ function renderShop(site, isPublished) {
       ),
     ),
   );
+  if (!isPagesDemo && state.config?.linq_mode) mountLinq(box, site, isPublished);
 }
 
 function renderDetails(site) {
@@ -1050,6 +1205,10 @@ function renderAll() {
 }
 
 function setRunningUI(running) {
+  picker.setBusy(running || state.isSubmitting);
+  const exploreBtn = $("#explore-btn");
+  if (exploreBtn) exploreBtn.disabled = running || state.isSubmitting;
+  if (running || state.isSubmitting) setExploreOpen(false);
   $("#send-btn").disabled = running || state.isSubmitting;
   $("#stop-btn").hidden = !running;
   $("#stop-btn").textContent = state.selectedBackend === "codia" ? "Dejar de seguir" : "Detener";
@@ -1104,42 +1263,54 @@ function addPendingFiles(fileList) {
   renderAttachStrip();
 }
 
+async function uploadPhoto(siteId, file, role) {
+  const fd = new FormData();
+  fd.append("file", file, file.name);
+  if (role) fd.append("role", role);
+  const headers = {};
+  if (state.account?.token) headers.authorization = `Bearer ${state.account.token}`;
+  const res = await fetch(`/v1/sites/${siteId}/media`, { method: "POST", headers, body: fd });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error?.message || `Error al subir ${file.name}`);
+  return { id: j.id, url: j.url, filename: j.filename };
+}
+
 async function uploadPendingFiles(siteId) {
   const uploaded = [];
   const files = state.pendingFiles.splice(0);
   renderAttachStrip();
   for (const item of files) {
     URL.revokeObjectURL(item.previewUrl);
-    const fd = new FormData();
-    fd.append("file", item.file, item.file.name);
-    const headers = {};
-    if (state.account?.token) headers.authorization = `Bearer ${state.account.token}`;
-    const res = await fetch(`/v1/sites/${siteId}/media`, { method: "POST", headers, body: fd });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.error?.message || `Error al subir ${item.file.name}`);
-    uploaded.push({ id: j.id, url: j.url, filename: j.filename });
+    uploaded.push(await uploadPhoto(siteId, item.file));
   }
   return uploaded;
 }
 
-async function sendPrompt(rawText) {
-  const hasPhotos = state.pendingFiles.length > 0;
+async function sendPrompt(rawText, opts = {}) {
+  const isImageMode = opts.mode === "image";
+  const hasPhotos = !isImageMode && state.pendingFiles.length > 0;
   const text = rawText.trim() || (hasPhotos ? "Subí estas fotos para usarlas en mi tienda." : "");
   if (!text || state.runningSessionId || state.isSubmitting) return;
+  if (text.length > 24_000) return toast("Divide el mensaje en partes de hasta 24 000 caracteres.");
   state.isSubmitting = true;
 
-  $("#prompt").value = "";
-  autoSizePrompt();
+  if (!opts.displayText) {
+    $("#prompt").value = "";
+    autoSizePrompt();
+  }
   setRunningUI(true);
   let agentTurn = null;
 
   try {
     const acct = await ensureClientAccount();
     if (!state.backends.length) await refreshBackends();
-    if (!state.selectedBackend) {
+    const selection = opts.backendOverride || state.selectedBackend;
+    if (!selection) {
       throw new Error("No hay ningún agente activo en este servidor.");
     }
 
+    const choice = backendOptions().find(o => o.value === selection);
+    const reasoningEffort = !isImageMode && choice?.efforts?.includes(state.reasoningEffort) ? state.reasoningEffort : "";
     // First message with no active store: create a fresh draft store automatically
     let siteId = state.activeSiteId;
     if (!siteId) {
@@ -1163,10 +1334,10 @@ async function sendPrompt(rawText) {
       : text;
 
     const thread = (state.threads[siteId] ||= []);
-    thread.push({ role: "user", text, ...(uploadedPhotos.length ? { photos: uploadedPhotos } : {}) });
+    thread.push({ role: "user", text: opts.displayText || text, ...(uploadedPhotos.length ? { photos: uploadedPhotos } : {}) });
     agentTurn = {
       role: "agent",
-      backend: state.selectedBackend,
+      backend: selection,
       status: "RUNNING",
       steps: [],
       text: "",
@@ -1178,23 +1349,26 @@ async function sendPrompt(rawText) {
     renderAll();
     renderMessages(true);
 
-    const isNimModel = state.selectedBackend.startsWith("nim::");
-    const isAgyModel = state.selectedBackend.startsWith("agy::");
+    const [backend, model] = selection.split("::");
     const sess = await api("POST", `/v1/sites/${siteId}/agent-sessions`, {
-      backend: isNimModel ? "nim" : isAgyModel ? "agy" : state.selectedBackend,
-      ...(isNimModel ? { model: state.selectedBackend.slice(5) } : {}),
-      ...(isAgyModel ? { model: state.selectedBackend.slice(5) } : {}),
-      task: agentTask.slice(0, 1950),
+      backend, ...(model ? { model } : {}),
+      ...(model && reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+      ...(isImageMode ? { mode: "image" } : {}),
+      use_memory: isImageMode ? false : $("#codia-memory").checked,
+      task: agentTask,
     });
     state.runningSessionId = sess.id;
     let after = 0;
 
     const poll = async () => {
+      if (state.runningSessionId !== sess.id) return;
       try {
         const s = await api("GET", `/v1/agent-sessions/${sess.id}?after=${after}`);
+        if (state.runningSessionId !== sess.id) return;
         const hadEvents = (s.events?.length || 0) > 0;
         for (const ev of s.events || []) {
-          after = Math.max(after, ev.seq);
+          if (ev.seq <= after) continue;
+          after = ev.seq;
           if (ev.kind === "tool_call") {
             agentTurn.steps.push({ tool: ev.data?.name || "herramienta", done: false, ok: true });
           } else if (ev.kind === "tool_result") {
@@ -1247,9 +1421,9 @@ async function sendPrompt(rawText) {
                 }
               }
             }
-            if ((rawName === "assets.search_candidates" || rawName === "assets_search_candidates" || rawName === "assets.generate_image" || rawName === "assets_generate_image") && ev.data?.ok !== false) {
+            if ((rawName === "assets.search_candidates" || rawName === "assets_search_candidates" || rawName === "assets.generate_image" || rawName === "assets_generate_image" || rawName === "codex_image") && ev.data?.ok !== false) {
               const cands = (parsedResult?.candidates || []).slice(0, 8);
-              if (cands.length) {
+              if (Array.isArray(parsedResult?.candidates)) {
                 const query = parsedResult?.query || parsedResult?.target?.name || "";
                 const targetSku = parsedResult?.target_sku || null;
                 const targetRole = parsedResult?.target_role || null;
@@ -1257,7 +1431,7 @@ async function sendPrompt(rawText) {
                 const groupKey = targetSku || targetRole || query || "general";
                 const existing = agentTurn.photoPickers.find((p) => (p.targetSku || p.targetRole || p.query || "general") === groupKey);
                 if (existing) {
-                  existing.candidates = rawName.includes("generate_image") ? [...cands, ...existing.candidates].slice(0, 8) : cands;
+                  if (cands.length) existing.candidates = (rawName.includes("generate_image") || rawName === "codex_image") ? [...cands, ...existing.candidates].slice(0, 8) : cands;
                   existing.query = query || existing.query;
                 } else {
                   agentTurn.photoPickers.push({
@@ -1276,9 +1450,13 @@ async function sendPrompt(rawText) {
           }
         }
 
+        // Fetch the next page only after advancing the cursor. Concurrent polls
+        // previously replayed tool calls whenever a response took over 700 ms.
+        if (s.events?.length === 500) {
+          setTimeout(poll, 0);
+          return;
+        }
         if (s.status !== "RUNNING") {
-          clearInterval(state.pollTimer);
-          state.pollTimer = null;
           state.runningSessionId = null;
           state.isSubmitting = false;
           agentTurn.status = String(s.status || "UNKNOWN").toUpperCase();
@@ -1299,9 +1477,8 @@ async function sendPrompt(rawText) {
           return;
         }
         if (hadEvents) renderMessages();
+        setTimeout(poll, 700);
       } catch (err) {
-        clearInterval(state.pollTimer);
-        state.pollTimer = null;
         state.runningSessionId = null;
         state.isSubmitting = false;
         agentTurn.status = "FAILED";
@@ -1313,7 +1490,6 @@ async function sendPrompt(rawText) {
       }
     };
 
-    state.pollTimer = setInterval(poll, 700);
     await poll();
   } catch (err) {
     if (agentTurn && agentTurn.status === "RUNNING") {
@@ -1374,6 +1550,22 @@ function wireEvents() {
     sendPrompt(ta.value);
   });
   $("#attach-btn")?.addEventListener("click", () => $("#photo-input")?.click());
+  $("#explore-btn")?.addEventListener("click", () => {
+    const menu = $("#explore-menu");
+    setExploreOpen(Boolean(menu?.hidden));
+  });
+  document.addEventListener("pointerdown", (e) => {
+    const wrap = $("#explore-wrap");
+    const menu = $("#explore-menu");
+    if (menu && !menu.hidden && wrap && !wrap.contains(e.target)) setExploreOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    const menu = $("#explore-menu");
+    if (e.key === "Escape" && menu && !menu.hidden) {
+      setExploreOpen(false);
+      $("#explore-btn")?.focus();
+    }
+  });
   $("#photo-input")?.addEventListener("change", (e) => {
     if (e.target.files?.length) addPendingFiles(e.target.files);
     e.target.value = "";
@@ -1391,7 +1583,9 @@ function wireEvents() {
   });
   $("#backend-select").addEventListener("change", (e) => {
     state.selectedBackend = e.target.value;
+    picker.render();
     save();
+    renderMessages();
   });
   $("#new-store-btn").addEventListener("click", () => {
     state.activeSiteId = null;
@@ -1407,12 +1601,19 @@ function wireEvents() {
   $("#reset-client-btn").addEventListener("click", async () => {
     if (state.runningSessionId) return toast("Detén la sesión actual antes de reiniciar.");
     if (!await confirmAction("Se borrará lo guardado en este navegador y empezarás como cliente nuevo. ¿Continuar?")) return;
+    for (const b of state.backends.filter(b => b.id.startsWith("personal-"))) {
+      try { await api("POST", "/v1/codia/local/unlink", { provider: b.id.slice(9) }); }
+      catch { return toast("Desconecta tus cuentas de CoDiA antes de reiniciar."); }
+    }
+    $("#codia-memory").checked = false;
+    localStorage.removeItem("ism.shareDesignHistory");
     if (state.backends.some(b => b.id === "codia")) {
       try { await api("POST", "/v1/codia/disconnect", {}); }
       catch { return toast("No se pudo desconectar CoDiA. Intenta de nuevo antes de reiniciar."); }
     }
     state.backends = [];
     state.selectedBackend = "";
+    state.reasoningEffort = "";
     state.codiaAvailable = false;
     localStorage.removeItem(STORE_KEY);
     state.account = null;
@@ -1707,7 +1908,7 @@ function renderChatTemplatePicker(turn) {
   );
 }
 
-async function applyLicensedPhotoFromUI(candidate, targetValue, turn) {
+async function applyLicensedPhotoFromUI(candidate, targetValue, picker) {
   if (!state.activeSiteId || !candidate?.publishable) return false;
   const siteId = state.activeSiteId;
   try {
@@ -1759,18 +1960,27 @@ async function applyLicensedPhotoFromUI(candidate, targetValue, turn) {
       }
       if (!assignedViaOffer) {
         const fresh = await api("GET", `/v1/sites/${siteId}`);
+        if (!fresh.products?.some(p => p.sku === targetValue)) throw new Error("Ese producto ya no está en el catálogo.");
         const prods = (fresh.products || []).map((p) => (p.sku === targetValue ? { ...p, image_url: finalUrl } : p));
         await api("POST", `/v1/sites/${siteId}/products`, { products: prods });
       }
     }
 
     await api("POST", `/v1/sites/${siteId}/versions`, {});
+    if (picker) {
+      picker.assigned = Object.fromEntries(Object.entries(picker.assigned || {}).filter(([, target]) => target !== targetValue));
+      picker.assigned[candidate.candidate_id] = targetValue;
+      picker.selection = { target: targetValue, url: finalUrl, title: candidate.title, credit: candidate.attribution_text };
+      picker.destination = targetValue;
+      picker.expanded = false;
+    }
+    if (state.activeSiteId !== siteId) { save(); return true; }
     const f = $("#preview-frame");
     if (f) f.dataset.src = "";
-    turn.photoPicker.assigned = { ...(turn.photoPicker.assigned || {}), [candidate.candidate_id]: targetValue };
     save();
     toast(targetValue === "__logo__" ? "Foto asignada como logo y vista previa actualizada" : targetValue === "__hero__" ? "Foto asignada a la portada y vista previa actualizada" : `Foto asignada a ${targetValue} y vista previa actualizada`);
     await loadActiveSite(siteId, true);
+    if (state.activeSiteId !== siteId) return true;
     state.artifactTab = "preview";
     setArtifactOpen(true);
     renderArtifact();
@@ -1833,8 +2043,7 @@ function renderChatGeminiGrid(turn) {
         title: card.title,
         alt_text: card.title,
       };
-      if (!turn.photoPicker) turn.photoPicker = { query: "", targetSku: null, candidates: [], assigned: {} };
-      const ok = await applyLicensedPhotoFromUI(fakeCand, targetValue, turn);
+      const ok = await applyLicensedPhotoFromUI(fakeCand, targetValue);
       if (ok) {
         card.appliedUrl = up.url;
         card.appliedTarget = targetValue;
@@ -2031,9 +2240,84 @@ function renderChatGeminiGrid(turn) {
   );
 }
 
-function renderChatPhotoPicker(turn, picker = turn.photoPicker) {
+const photoBusy = new WeakSet();
+
+function renderChatPhotoPicker(picker) {
+  const siteId = state.activeSiteId;
   const products = state.activeSite?.products || [];
-  const defaultTarget = picker.targetSku || (picker.targetRole === "logo" ? "__logo__" : picker.targetRole === "hero" ? "__hero__" : products[0]?.sku || "__hero__");
+  const destinations = new Map([["__hero__", "Portada principal"], ["__logo__", "Logo de la tienda"],
+    ...products.map(p => [p.sku, `${p.name} (${p.sku})`])]);
+  // Older chats only saved the map from candidate IDs to destinations.
+  const lastId = Object.keys(picker.assigned || {}).at(-1);
+  const last = lastId && picker.candidates.find(c => c.candidate_id === lastId);
+  const selected = picker.selection || (last && { target: picker.assigned[lastId], url: last.source_url,
+    title: last.title, credit: last.attribution_text });
+  const target = picker.destination || selected?.target || picker.targetSku ||
+    (picker.targetRole === "logo" ? "__logo__" : picker.targetRole === "hero" ? "__hero__" : products[0]?.sku || "__hero__");
+  const expanded = !selected || picker.expanded;
+  const busy = photoBusy.has(picker);
+  const sel = h("select", { class: "chat-photo-select", "aria-label": "Destino de la foto", disabled: busy,
+    onchange: () => { picker.destination = sel.value; } },
+    !destinations.has(target) && h("option", { value: "", selected: true, disabled: true }, "Elige el destino"),
+    ...Array.from(destinations, ([value, label]) => h("option", { value, selected: target === value }, label)),
+  );
+  const apply = async (candidate, file) => {
+    if (photoBusy.has(picker) || state.activeSiteId !== siteId) return;
+    const dest = expanded ? sel.value : selected.target;
+    if (!destinations.has(dest)) return toast("Elige un destino disponible.");
+    if (file && (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+      return toast("Elige un archivo JPG, PNG o WebP de hasta 5 MB.");
+    }
+    photoBusy.add(picker);
+    renderMessages();
+    try {
+      if (file) {
+        const role = dest === "__hero__" ? "hero" : dest === "__logo__" ? "logo" : "product";
+        const media = await uploadPhoto(siteId, file, role);
+        if (state.activeSiteId !== siteId) return;
+        candidate = { candidate_id: media.id, local_media: true, publishable: true, source_url: media.url,
+          title: "Foto propia", alt_text: destinations.get(dest) };
+      }
+      await applyLicensedPhotoFromUI(candidate, dest, picker);
+    } catch (err) {
+      toast("No se pudo subir la foto. " + err.message);
+    } finally {
+      photoBusy.delete(picker);
+      if (state.activeSiteId === siteId) renderMessages();
+    }
+  };
+  const upload = files => {
+    if (files?.length === 1) void apply(null, files[0]);
+    else if (files?.length) toast("Elige una foto a la vez.");
+  };
+  const input = h("input", { type: "file", hidden: true, accept: "image/png,image/jpeg,image/webp",
+    onchange: () => { upload(input.files); input.value = ""; } });
+  const drop = h("button", { type: "button", class: "photo-drop", disabled: busy,
+    onclick: () => input.click(),
+    ondragover: e => { e.preventDefault(); drop.classList.add("over"); },
+    ondragleave: () => drop.classList.remove("over"),
+    ondrop: e => { e.preventDefault(); drop.classList.remove("over"); upload(e.dataTransfer.files); },
+    onpaste: e => { if (e.clipboardData?.files.length) { e.preventDefault(); upload(e.clipboardData.files); } },
+  }, h("span", { "aria-hidden": true }, "+"), busy ? "Guardando…" : "Subir mi foto",
+    expanded && h("small", {}, "Arrastra o pega · JPG, PNG o WebP · 5 MB"));
+  const toggle = h("button", { type: "button", class: "subtle-btn", disabled: busy, "aria-expanded": String(!!expanded),
+    onclick: () => {
+      picker.expanded = !expanded;
+      picker.destination = selected.target;
+      const next = renderChatPhotoPicker(picker);
+      box.replaceWith(next);
+      next.querySelector(".chat-photo-select, .subtle-btn")?.focus({ preventScroll: true });
+      next.scrollIntoView({ block: "nearest" });
+    } }, expanded ? "Minimizar" : "Cambiar");
+  const box = h("div", { class: "chat-picker photo-picker" }, input);
+  if (!expanded) {
+    box.append(h("div", { class: "photo-summary" },
+      h("img", { src: selected.url, alt: selected.title || "Foto elegida", referrerpolicy: "no-referrer" }),
+      h("div", {}, h("strong", {}, destinations.get(selected.target) || selected.target),
+        h("small", {}, [selected.title, selected.credit].filter(Boolean).join(" · "))),
+      toggle, drop));
+    return box;
+  }
   const targetProd = picker.targetSku ? products.find((p) => p.sku === picker.targetSku) : null;
   const heading = targetProd
     ? `Fotos para ${targetProd.name}${picker.query ? ` (${picker.query})` : ""}`
@@ -2041,21 +2325,15 @@ function renderChatPhotoPicker(turn, picker = turn.photoPicker) {
       ? `Fotos para Portada${picker.query ? ` (${picker.query})` : ""}`
       : `Fotos con licencia${picker.query ? `: ${picker.query}` : ""}`;
 
-  return h("div", { class: "chat-picker" },
+  box.append(
     h("div", { class: "chat-picker-head" },
-      h("div", {},
-        h("strong", {}, heading),
-        h("span", {}, "Elige el destino y pulsa «Usar foto»: nada se aplica a tu tienda sin tu visto bueno."),
-      ),
+      h("div", {}, h("strong", {}, heading), h("span", {}, "Elige el destino y sube tu foto o usa una sugerencia.")),
+      selected && toggle,
     ),
+    h("div", { class: "photo-source" }, sel, drop),
     h("div", { class: "chat-photo-grid" }, ...picker.candidates.map((c) => {
       const decision = c.rights?.decision || (c.publishable ? "ALLOWED" : "BLOCKED");
       const assignedTo = picker.assigned?.[c.candidate_id] || null;
-      const sel = h("select", { class: "chat-photo-select", "aria-label": "Destino para " + c.title },
-        ...products.map((p) => h("option", { value: p.sku, selected: p.sku === defaultTarget }, `${p.name} (${p.sku})`)),
-        h("option", { value: "__hero__", selected: defaultTarget === "__hero__" }, "Portada principal"),
-        h("option", { value: "__logo__", selected: defaultTarget === "__logo__" }, "Logo de la tienda"),
-      );
       const card = h("div", { class: "chat-photo-card" + (assignedTo ? " chosen" : "") + (!c.publishable ? " blocked" : "") });
       const imgEl = h("img", {
         src: c.preview_url || c.source_url,
@@ -2084,11 +2362,10 @@ function renderChatPhotoPicker(turn, picker = turn.photoPicker) {
         ),
         c.publishable
           ? h("div", { class: "chat-photo-actions" },
-              sel,
               h("button", {
-                type: "button",
+                type: "button", disabled: busy,
                 class: assignedTo ? "subtle-btn" : "primary-btn",
-                onclick: () => applyLicensedPhotoFromUI(c, sel.value, turn),
+                onclick: () => apply(c),
               }, assignedTo ? `En ${assignedTo === "__logo__" ? "logo" : assignedTo === "__hero__" ? "portada" : assignedTo}` : "Usar foto"),
             )
           : h("div", { class: "detail-muted" }, (c.rights?.reasons || ["No autorizada para uso comercial"]).slice(0, 1).join("")),
@@ -2096,6 +2373,7 @@ function renderChatPhotoPicker(turn, picker = turn.photoPicker) {
       return card;
     })),
   );
+  return box;
 }
 
 let editorLoadEpoch = 0;
@@ -2635,7 +2913,32 @@ function moveEditorNode(nodeId, delta) {
 }
 function undoRedoEditor(dir) { return enqueueEditorMutation(dir); }
 
-const codia = installCodiaSetup({ state, h, api, isPagesDemo, ensureClientAccount, refreshBackends, renderAll, save, toast });
+const picker = installModelPicker({ h, state, options: backendOptions, labels: BACKEND_LABELS, manage: () => codia.open() });
+const setupOptions = {
+  state, h, api, isPagesDemo, ensureClientAccount, refreshBackends, renderBackends, renderAll, save, toast,
+  openChat() {
+    if (isMobileOverlay()) {
+      setRail(false, false);
+      setArtifactOpen(false);
+    }
+    $("#prompt")?.focus();
+  },
+};
+let setupPromise;
+function setupCodia() {
+  return setupPromise ??= import("./codia_setup.js").then(({ installCodiaSetup }) => {
+    const setup = installCodiaSetup(setupOptions);
+    setup.ready();
+    return setup;
+  }).catch(() => {
+    setupPromise = null;
+    toast("No se pudo cargar la configuración de CoDiA. Vuelve a intentarlo.");
+  });
+}
+const codia = { open: async () => (await setupCodia())?.open() };
+document.querySelector(".account-card").before(h("button", {
+  id: "codia-account", class: "pill-btn", type: "button", onclick: codia.open,
+}, "Configurar CoDiA"));
 
 async function boot() {
   loadSaved();
@@ -2648,6 +2951,8 @@ async function boot() {
       api("GET", "/v1/framework/components", undefined, null).catch(() => ({ components: [] })),
     ]);
     state.config = cfg;
+    $("#codia-memory").checked = localStorage.getItem("ism.shareDesignHistory") !== "no";
+    $("#codia-memory").onchange = e => localStorage.setItem("ism.shareDesignHistory", e.target.checked ? "yes" : "no");
     state.capabilities = caps;
     state.frameworkProfiles = profs?.profiles || [];
     state.frameworkComponents = comps?.components || [];
@@ -2673,7 +2978,8 @@ async function boot() {
     renderBackends();
     renderAll();
   }
-  codia.ready();
+  const query = new URLSearchParams(location.search);
+  if (query.has("conectar") || query.has("importar")) await setupCodia();
 }
 
 function mountStudioMagneticField() {
@@ -2803,3 +3109,126 @@ $("#shell")?.setAttribute("data-artifact", "closed");
 syncInert();
 window.matchMedia?.("(max-width: 1080px)")?.addEventListener?.("change", () => syncInert());
 boot();
+
+// Cada panel pertenece a una tienda. El refresco conserva el formulario y los minutos en edición.
+function mountLinq(box, site, published) {
+  const path = "/v1/sites/" + site.id + "/linq";
+  const btn = (label, onclick, primary = false) => h("button", {
+    type: "button", class: primary ? "primary-btn" : "ghost-btn", onclick,
+  }, label);
+  const row = (...kids) => h("div", { class: "shop-actions" }, ...kids);
+  const metrics = h("p");
+  const inbox = h("div", { class: "linq-inbox", "aria-live": "polite" });
+  const settings = h("details", {}, h("summary", {}, "Configurar canal"));
+  const status = h("span", { class: "pill" }, "Conectando…");
+  const error = h("p", { role: "alert" });
+  const card = h("section", { class: "shop-card linq-card" },
+    h("div", { class: "shop-card-content" },
+      row(h("h2", {}, "Pedidos por iMessage"), status),
+      metrics, error, inbox, settings, btn("Actualizar pedidos", () => sync())));
+  box.prepend(card);
+  let busy = false, last = "", loaded = false;
+  const current = () => card.isConnected && state.activeSiteId === site.id;
+  async function sync(url, data) {
+    if (busy || !current()) return;
+    busy = true;
+    card.setAttribute("aria-busy", "true");
+    try {
+      if (url) await api("POST", url, data);
+      const r = await api("GET", path);
+      if (!current()) return;
+      error.textContent = "";
+      const test = r.mode === "fixture";
+      status.textContent = (test ? "Prueba · " : "En vivo · ") + (r.settings.enabled ? "Activo" : "Apagado");
+      metrics.textContent = `${r.stats.conversations} ${r.stats.conversations === 1 ? "chat" : "chats"} · ${r.stats.orders_7d} ${r.stats.orders_7d === 1 ? "pedido" : "pedidos"} en 7 días · ${r.stats.sent_24h}/${r.settings.daily_cap} mensajes en 24 h`;
+      const signature = JSON.stringify([r.orders, r.needs_human]);
+      if (last !== signature) {
+        const mins = new Map([...inbox.querySelectorAll("input")].map(i => [i.name, i.value]));
+        last = signature;
+        inbox.replaceChildren(...r.needs_human.map(c => {
+          const url = path + "/conversations/" + c.conversation_id + "/resolve";
+          const reply = h("input", { name: c.conversation_id, value: mins.get(c.conversation_id), maxlength: 500, placeholder: "Escribe una respuesta", "aria-label": "Respuesta al cliente" });
+          return h("article", {}, h("strong", {}, "Atención solicitada · " + new Date(c.since).toLocaleTimeString("es-MX")),
+            reply, row(btn("Responder", async () => {
+              const text = reply.value.trim();
+              if (!text) return reply.focus();
+              if (await confirmAction("¿Enviar esta respuesta y cerrar la solicitud de atención?")) sync(url, { reply: text });
+            }, true), btn("Marcar atendida", () => sync(url, {}))));
+        }),
+          ...r.orders.map(o => orderCard(o, mins.get(o.id))));
+        if (!inbox.childElementCount) inbox.append(h("p", {}, published ? "Aquí verás los pedidos y las solicitudes de atención." : "Publica la tienda para recibir pedidos."));
+      }
+      if (!loaded || url?.startsWith(path) && !url.includes("/conversations/")) {
+        configure(r, test);
+        loaded = true;
+        if (url) toast("Ajustes de iMessage guardados");
+      } else if (url?.includes("/conversations/")) toast(data.reply ? "Respuesta en cola" : "Solicitud atendida");
+    } catch (e) { error.textContent = e.message || "No se pudo actualizar el canal."; }
+    finally { busy = false; card.removeAttribute("aria-busy"); }
+  }
+  function orderCard(o, minutes) {
+    const url = "/v1/orders/" + o.id;
+    const actions = row();
+    let label = "Cancelado";
+    if (o.status === "OPEN") {
+      if (o.negotiation === "PROPOSED") label = "Esperando respuesta · " + o.prep_minutes + " min";
+      else if (o.must_approve && o.negotiation !== "ACCEPTED") {
+        label = "Por aceptar";
+        const input = h("input", { type: "number", min: 10, max: 240, required: true, name: o.id, value: minutes ?? 15, "aria-label": "Minutos de preparación" });
+        actions.append(input, "min", btn("Proponer tiempo", () => {
+          if (input.reportValidity()) sync(url + "/propose-time", { prep_minutes: input.valueAsNumber });
+        }, true));
+      } else label = "Pendiente de pago";
+      actions.append(btn("Cancelar pedido", async () => {
+        if (await confirmAction("¿Cancelar este pedido y liberar el apartado?")) sync(url + "/cancel", {});
+      }));
+    } else if (o.status === "PAID") {
+      const step = { PREPARING: 1, READY: 2, DELIVERED: 3 }[o.fulfillment] || 0;
+      label = ["Pago confirmado", "En preparación", "Listo para recoger", "Entregado"][step];
+      if (step < 3) actions.append(btn(["Preparar", "Marcar listo", "Entregar"][step],
+        () => sync(url + "/fulfillment", {status: ["PREPARING", "READY", "DELIVERED"][step]}), true));
+    }
+    return h("article", {}, row(h("strong", {}, "#" + o.id.slice(-6).toUpperCase()), h("span", {}, label)),
+      h("p", {}, o.items.map(i => i.qty + " × " + i.name).join(" · ")), row(h("strong", {}, mxn(o.total_cents)), actions));
+  }
+  function configure(r, test) {
+    const s = r.settings;
+    const field = (key, attrs = {}) => h("input", { name: key, value: s[key] ?? "", ...attrs });
+    const check = (key, label) => h("label", {}, h("input", { type: "checkbox", name: key, checked: s[key] }), label);
+    const form = h("form", { onsubmit(e) {
+      e.preventDefault();
+      const values = new FormData(form);
+      sync(path, { enabled: values.has("enabled"), can_order: values.has("can_order"), studio_approval: values.has("studio_approval"),
+        welcome: values.get("welcome"), daily_cap: Number(values.get("daily_cap")), zone_cp: values.get("zone_cp"), hours: values.get("hours") });
+    } },
+      r.shared_number && h("p", {}, `Número compartido ${r.shared_number.number} · Envía «${r.shared_number.text}»${test ? " en el simulador" : ""}.`),
+      check("enabled", "Activar iMessage"), check("can_order", "Permitir pedidos y enlaces de pago"),
+      check("studio_approval", "Pedir mi aprobación antes de cobrar"),
+      h("p", {}, "Con inventario controlado o negociación obligatoria siempre debes aprobar."),
+      h("label", {}, "Bienvenida", field("welcome", { maxlength: 280 })),
+      row(h("label", {}, "Código postal", field("zone_cp", { pattern: "[0-9]{5}", inputmode: "numeric", maxlength: 5 })),
+          h("label", {}, "Mensajes por día", field("daily_cap", { type: "number", min: 10, max: 2000, required: true }))),
+      h("label", {}, "Horario de De vecinito", field("hours", { maxlength: 120, value: r.hours, placeholder: "08:00-20:00 o 24/7" })),
+      h("p", {}, (r.nearby ? "De vecinito activo. " : "Activa De vecinito para aparecer en búsquedas cercanas. ") + "Usa un horario diario en hora del centro de México."),
+      h("button", { type: "submit", class: "primary-btn" }, "Guardar ajustes"));
+    const own = r.own_connection;
+    const number = h("input", { type: "tel", placeholder: "+52…", required: true });
+    const key = h("input", { type: "password", autocomplete: "off", required: true });
+    settings.replaceChildren(h("summary", {}, "Configurar canal"), form, h("strong", {}, "Número propio"),
+      own?.status === "ACTIVE" ? row(own.linq_number + " · ••••" + own.key_hint, btn("Desconectar", async () => {
+        if (await confirmAction("¿Desconectar este número? Retira también la suscripción en Linq.")) sync(path + "/disconnect", {});
+      })) : test ? h("p", {}, "En esta prueba usamos el número compartido simulado.") :
+        !window.isSecureContext ? h("p", {}, "Abre Studio con HTTPS para conectar tu número.") :
+        h("form", { onsubmit(e) {
+          e.preventDefault();
+          sync(path + "/connect", { linq_number: number.value, api_key: key.value });
+          key.value = "";
+        } }, h("label", {}, "Teléfono de Linq", number), h("label", {}, "Clave de Linq", key), h("button", { class: "ghost-btn" }, "Conectar número")));
+    if (!loaded && !s.enabled) settings.open = true;
+  }
+  sync();
+  const timer = setInterval(() => {
+    if (!current() || box.hidden) return clearInterval(timer);
+    if (!document.hidden && !inbox.querySelector("input:focus")) sync();
+  }, 5000);
+}

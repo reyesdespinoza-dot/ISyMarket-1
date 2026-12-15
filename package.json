@@ -18,6 +18,8 @@
   "scripts": {
     "start": "bun run src/api/main.ts",
     "build": "bunx tsc --noEmit",
+    "perf:install": "bun --no-env-file install --cwd scripts/perf --frozen-lockfile --ignore-scripts",
+    "perf:audit": "bun --no-env-file scripts/perf/audit.ts",
     "build:pages": "bun run scripts/build_pages.ts",
     "lint": "bunx tsc --noEmit",
     "test": "bun test",
@@ -42,6 +44,7 @@
     "onnxruntime-node": "^1.31.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "sharp": "0.34.5",
     "three": "0.187.0",
     "zod": "4.6.7"
   },

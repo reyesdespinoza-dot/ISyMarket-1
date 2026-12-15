@@ -143,7 +143,7 @@ export function buildDeploymentCapabilities(opts: {
       technical_fixtures: tplCounts.technical_fixtures,
       draft_only_apply: true,
       preserves_commercial_data: true,
-      discovery_tools: ["site_list_templates", "site_get_template", "site_preview_template", "site_apply_template"],
+      discovery_tools: ["site_search_web_templates", "site_list_templates", "site_get_template", "site_preview_template", "site_apply_template"],
     },
     visual_document_engine: {
       status: "available",

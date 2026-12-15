@@ -120,7 +120,7 @@ export const ZONAS_MX = ${JSON.stringify(states, null, 0)};
 
 if (import.meta.main) {
   const rows = await buildRows();
-  const root = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const root = import.meta.dir + "/../";
   const dataPath = `${root}src/data/cp_catalog.txt`;
   const zonasPath = `${root}src/web/zonas_mx.js`;
   await Bun.write(dataPath, rows.join("\n") + "\n");

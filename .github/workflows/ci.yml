@@ -27,8 +27,12 @@ jobs:
         run: bunx tsc --noEmit
       - name: Unit and API tests
         run: bun test
+      - name: UI gate · gallery, lazy loading and Studio
+        run: timeout 180 bun run scripts/ui_escaparate_check.ts "$RUNNER_TEMP/ui_gallery"
       - name: UI gate · storefront order + CoDi QR
         run: timeout 180 bun run scripts/ui_store_check.ts "$RUNNER_TEMP/ui_store"
+      - name: UI gate · Linq, Studio and simulated Pey
+        run: timeout 90 bun --no-env-file scripts/ui_linq_check.ts 18841
       - name: UI gate · contract payment
         run: timeout 180 bun run scripts/ui_payment_check.ts "$RUNNER_TEMP/ui_payment"
       - name: UI gate · onboarding, preview, publish, rollback
@@ -50,3 +54,30 @@ jobs:
           name: ui-gates
           path: ${{ runner.temp }}/ui_*
           if-no-files-found: ignore
+
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.2"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run perf:install
+      - name: Lighthouse móvil en una tienda temporal
+        run: bun run perf:audit
+        env:
+          CHROME: /usr/bin/google-chrome
+          PERF_DIR: ${{ runner.temp }}/performance
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse-local
+          path: ${{ runner.temp }}/performance
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: warn

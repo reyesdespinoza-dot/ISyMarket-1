@@ -1,8 +1,8 @@
 [
  {
   "file": "src/web/colecciones.js",
-  "bytes": 190474,
-  "sha256": "47683fa0421acf0a8c1f1e1af9e61e5cc19b885d97423a041528c6e3d0946316",
+  "bytes": 190546,
+  "sha256": "16426666054cc8a97f958c6754719beea6063c63d1a2b11d21f85c0db3912385",
   "package": "react-dom",
   "version": "19.2.4",
   "license": "MIT"
@@ -14,6 +14,14 @@
   "package": "three",
   "version": "0.187.0",
   "license": "MIT"
+ },
+ {
+  "file": "src/web/font-fraunces-text.woff2",
+  "bytes": 36620,
+  "sha256": "7f9d191d999336d3b9790afa72e1358e50a13b06d4f289341e92a311967a80f9",
+  "package": "@fontsource-variable/fraunces",
+  "version": "5.3.0",
+  "license": "OFL-1.1"
  },
  {
   "file": "src/web/font-fraunces.woff2",

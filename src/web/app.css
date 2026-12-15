@@ -1,7 +1,10 @@
 /* ISyMarket — design system. Editorial-warm base, one petroleum accent, depth only where it means
    something. Tokens first; components use tokens only. Shared by the panel and the public store. */
+@font-face { font-family: "Fraunces Text"; src: url("./font-fraunces-text.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Fraunces Variable"; src: url("/font-fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Inter Variable"; src: url("/font-inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+html.market-panel { --font-display: "Fraunces Text", "Iowan Old Style", Georgia, serif; }
 
 :root {
   color-scheme: light dark;
@@ -1610,6 +1613,7 @@ body.home-cover .banner.fixture, body.home-cover .banner.off, body.home-cover .b
 .dl-item b { display: block; font-size: .98rem; }
 .dl-item span { display: block; font-size: var(--t-sm); color: var(--mute); }
 .dl-item.off { background: var(--sunken); }
+.dl-item.off span { color: var(--ink-2); }
 .dl-off { font-size: var(--t-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
 .dl-item a.primary, .dl-item a.ghost { min-height: 38px; padding: 0 14px; font-size: var(--t-sm); white-space: nowrap; }
 
@@ -1715,6 +1719,9 @@ body.home-cover nav.main button { border-bottom-color: rgba(71, 229, 154, .12); 
 body.home-cover nav.main button.on { background: rgba(71, 229, 154, .08); }
 body.home-cover .nav-inline-cta, body.home-cover .nav-inline-studio { border-bottom-color: rgba(71, 229, 154, .12); }
 body.home-cover .nav-inline-cta { color: #47e59a; }
+body.home-cover .nav-inline-studio, body.home-cover .nav-link-studio { color: #d7e8de; }
+body.home-cover .nav-link-studio { border-color: #648575; }
+body.home-cover .nav-link-studio:hover { background: #143428; border-color: #47e59a; }
 body.home-cover .menu-extra { border-top-color: rgba(71, 229, 154, .18); }
 body.home-cover .menu-extra a, body.home-cover .menu-extra button { color: #b9cbc2; }
 
@@ -1722,7 +1729,7 @@ body.home-cover .menu-extra a, body.home-cover .menu-extra button { color: #b9cb
 .im-cover{background:#082d26;color:#fff7dc;padding:clamp(36px,5vw,78px) 5vw}
 .im-cover-inner{max-width:1220px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:6%;row-gap:20px;align-items:center}
 .im-cover-inner>*{grid-column:1;min-width:0}
-.im-cover-title{font:620 clamp(44px,5.2vw,83px)/.98 "Fraunces Variable",Georgia,serif;letter-spacing:-.048em;text-wrap:balance;max-width:15ch;color:inherit}
+.im-cover-title{font:620 clamp(44px,5.2vw,83px)/.98 var(--font-display);letter-spacing:-.048em;text-wrap:balance;max-width:15ch;color:inherit}
 .im-intro{font:400 clamp(16px,1.5vw,21px)/1.5 var(--font-ui);max-width:39ch;color:#d2e6d9;margin:0}
 .im-cover-actions{grid-template-columns:1fr 1fr;gap:10px}
 .im-access{flex-direction:row;align-items:center;min-height:66px;border:1px solid #749b88;border-radius:12px;gap:9px;padding:13px;color:#fff9e7}
@@ -1740,7 +1747,7 @@ body.home-cover .menu-extra a, body.home-cover .menu-extra button { color: #b9cb
 .im-print .local-print{width:100%;display:block}
 .im-print .vitrina{height:100%;width:100%;margin:0;position:absolute;inset:0}
 .im-caption,.im-choices{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.im-caption{padding:13px 5px;flex-wrap:wrap;font:650 clamp(24px,2.6vw,39px)/1.1 "Fraunces Variable",Georgia,serif;letter-spacing:-.04em}
+.im-caption{padding:13px 5px;flex-wrap:wrap;font:650 clamp(24px,2.6vw,39px)/1.1 var(--font-display);letter-spacing:-.04em}
 .im-exhibit button{color:#113b31;background:transparent;border:0;font:600 14px var(--font-ui);min-height:44px;padding:6px 10px;box-shadow:none;border-radius:6px}
 .im-caption button{border:1px solid currentColor}
 .im-choices{border-top:1px solid #bcb4a2;padding-top:10px}

@@ -43,7 +43,15 @@ services:
       ISYMARKET_LLM: ${ISYMARKET_LLM:-off}
       ISYMARKET_LLM_API_KEY: ${ISYMARKET_LLM_API_KEY:-}
       ISYMARKET_LLM_MODEL: ${ISYMARKET_LLM_MODEL:-claude-opus-5-5}
-    ports: ["127.0.0.1:8787:8787"]
+      # Agent backends for Studio (workbench). Only the ones set are offered.
+      ISYMARKET_AGENT_FIXTURE: ${ISYMARKET_AGENT_FIXTURE:-0}
+      ISYMARKET_NIM_API_KEY: ${ISYMARKET_NIM_API_KEY:-}
+      ISYMARKET_NIM_MODEL: ${ISYMARKET_NIM_MODEL:-}
+      ISYMARKET_AGENT_CODEX: ${ISYMARKET_AGENT_CODEX:-0}
+      ISYMARKET_AGENT_CLAUDE_CODE: ${ISYMARKET_AGENT_CLAUDE_CODE:-0}
+      ISYMARKET_AGENT_AGY: ${ISYMARKET_AGENT_AGY:-0}
+      ISYMARKET_OPERATOR_HANDLES: ${ISYMARKET_OPERATOR_HANDLES:-}
+    ports: ["127.0.0.1:${ISYMARKET_PORT:-8787}:8787"]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

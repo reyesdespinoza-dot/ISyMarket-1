@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configura tu demo · ISyMarket</title><link rel="icon" href="/icon.svg">
+<style>
+@font-face{font-family:Inter;src:url(/font-inter.woff2);font-display:swap}
+@font-face{font-family:Fraunces;src:url(/font-fraunces.woff2);font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.55 Inter,system-ui,sans-serif;color:#172d26;background:#f6f4ec}
+main{display:grid;grid-template-columns:minmax(300px,37%) 1fr;max-width:1100px;margin:clamp(20px,6vh,84px) auto;border-radius:26px;box-shadow:0 15px 64px #143e2514;background:#fffefa;overflow:hidden;min-height:min(760px,88vh)}
+aside{background:#083d34;color:#fffefa;display:flex;flex-direction:column;padding:42px 36px 0;gap:34px}
+.brand{display:flex;align-items:center;gap:11px;font:600 24px Fraunces,serif}
+nav{display:grid;gap:5px}button,a{font:inherit;cursor:pointer;color:#00654d;font-weight:600;text-underline-offset:4px}
+button{border:0;background:none}
+nav button{display:flex;align-items:center;text-align:left;gap:14px;padding:12px;border-radius:14px;color:#c5e5d8}
+nav span{display:grid;place-items:center;border:1px solid #76b4a6;border-radius:50%;width:32px;height:32px;font-size:13px}
+nav [aria-current]{background:#17584b;color:white}
+nav [aria-current] span{background:#93f0bf;color:#083d34;border-color:transparent}
+aside svg{margin:auto -36px 0;display:block;width:calc(100% + 72px)}
+section{padding:clamp(24px,5vw,64px);display:flex;flex-direction:column;min-width:0}
+header,footer,.line,.buttons{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{color:#4c695d;font-size:13px}
+header span:last-child:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#128456;margin-right:7px}
+h1{font:580 clamp(32px,4vw,46px)/1.08 Fraunces,serif;letter-spacing:-.03em;margin:40px 0 16px;text-wrap:balance}
+p{margin:10px 0 20px;color:#4b6258}small{display:block;color:#546b61;font-size:13px;font-weight:450}
+strong{font-weight:640} .buttons{justify-content:flex-start}
+.line{padding:15px 0;border-top:1px solid #dce5dd;flex-wrap:nowrap}
+.line small{margin-top:3px}
+.choose{cursor:pointer}
+.choose input{width:22px;height:22px;accent-color:#005b48;cursor:pointer;margin-right:16px}
+button:disabled{cursor:wait;opacity:.6}
+.choose:has(:checked) strong{color:#005b48}
+.cta,.light{display:inline-flex;align-items:center;justify-content:center;padding:12px 18px;min-height:44px;border-radius:11px;text-decoration:none;font-size:14px}
+.cta{background:#005b48;color:white}.cta:hover{background:#083d34}
+.light{background:#e3f5eb;color:#074d39}.light:hover{background:#cef1dd}
+.line a{font-size:14px;flex-shrink:0}
+.note{background:#f2f3eb;padding:16px;border-radius:12px;margin:18px 0;color:#324f44;font-size:14px}
+details{margin:20px 0}summary{cursor:pointer;color:#005b48;font-weight:600}
+code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;color:#ecfff7;background:#123b32;border-radius:9px;font-size:13px}
+.pey{padding:0 0 22px;display:block}
+.pey h2{font-size:18px;margin:10px 0 3px}
+.pey-options{display:flex;border-radius:12px;background:#e9f0e9;gap:4px;padding:4px;margin:12px 0}
+.pey-options button{flex:1;min-height:44px;border-radius:9px;font-size:14px}
+.pey-options button[aria-pressed=true]{color:white;background:#005b48}
+.pey-options+p{color:#445c52}
+.pey label{display:block;font-weight:600;margin:17px 0 6px}
+.pey input{padding:12px;border:1px solid #93ac9e;border-radius:10px;font:16px Inter,system-ui;color:#172d26;width:100%;margin-bottom:5px}
+.pey input[aria-invalid=true]{border-color:#a43124}
+.pey [data-error=true]{color:#982918}
+.pey .buttons{margin-top:14px}
+.pey p{font-size:14px;margin:10px 0;min-height:22px;color:#005b48}
+.pey a{font-size:13px}
+.pey button:disabled{cursor:default}
+footer{margin-top:auto;padding-top:30px}
+:focus-visible{outline:3px solid #eb9354;outline-offset:3px}
+[hidden]{display:none!important}
+@media(max-width:1150px){main{margin:20px}}
+@media(max-width:760px){
+main{margin:0;border-radius:0;min-height:100dvh;display:flex;flex-direction:column}
+aside{padding:20px;gap:20px}aside svg{display:none}nav{grid-template-columns:repeat(3,1fr)}
+nav button{font-size:12px;flex-direction:column;gap:6px;padding:8px 3px;text-align:center}
+section{flex:1;padding:24px 20px}h1{margin-top:24px}
+.line{gap:8px}.line a{padding:10px 6px;font-size:13px}
+footer{gap:8px}footer .cta{padding:11px 14px}
+}
+</style>
+</head>
+<body>
+<main>
+<aside>
+<div class="brand"><img src="/icon.svg" width="38" height="38" alt="">ISyMarket</div>
+<nav aria-label="Configurar la demo">
+<button data-step="0"><span>1</span>Cuentas</button>
+<button data-step="1"><span>2</span>Mensajes</button>
+<button data-step="2"><span>3</span>Cobros</button>
+</nav>
+<svg viewBox="0 0 400 320" aria-hidden="true">
+<circle cx="210" cy="179" r="145" fill="#126854"/>
+<path d="M0 257Q145 223 400 276V320H0" fill="#082e28"/>
+<g fill="#ffdb84"><path id="spark" d="M63 75q3 22 20 23-18 3-20 23-3-20-20-23 18-3 20-23"/><use href="#spark" x="260" y="-40"/></g>
+<g transform="translate(81 88)">
+<rect x="10" y="51" width="220" height="145" fill="#ffd293"/>
+<path d="M9 98h221V76H9" fill="#e69557"/>
+<path d="M25 108h108v66H25zm126-4h61v92h-61z" fill="#0d4b40"/>
+<path d="M158 111h47v42h-47z" fill="#81dba9"/>
+<circle cx="163" cy="166" r="3" fill="#ffda89"/>
+<path d="M24 0h192l24 56H0" fill="#fff4db"/>
+<path d="M24 0H0m24 0h32L40 56H0zm64 0h32v56H80zm64 0h32l16 56h-40z" fill="#f5784c"/>
+<g fill="#dd5935"><path id="scallop" d="M0 56h40v9a20 20 0 0 1-40 0z"/><use href="#scallop" x="80"/><use href="#scallop" x="160"/></g>
+<g fill="#fff4db"><use href="#scallop" x="40"/><use href="#scallop" x="120"/><use href="#scallop" x="200"/></g>
+<path d="M30 169q-1-35 24-35t23 35zm49 0q-1-26 23-26t25 26z" fill="#ffb15c"/>
+<path d="M41 151l7-9m5 9 6-10m31 16 6-8m6 8 5-8" stroke="#ffebbf" stroke-width="4" stroke-linecap="round"/>
+<path d="M18 174H140" stroke="#ef754a" stroke-width="9"/>
+</g>
+<path d="M63 276q-37-28-23-52 17 7 23 38 0-49 20-56 13 28-13 60 21-26 31-15-8 29-38 25" fill="#6cdc99"/>
+<path d="M43 270h46l-6 29H50z" fill="#e7653e"/>
+<rect x="254" y="53" width="91" height="50" rx="24" fill="#90f4be"/>
+<path d="M270 88l-11 23 34-14" fill="#90f4be"/>
+<g fill="#005a45"><circle cx="280" cy="78" r="5"/><circle cx="299" cy="78" r="5"/><circle cx="318" cy="78" r="5"/></g>
+</svg>
+</aside>
+<section>
+<header><span id="counter">Preparando Studio…</span><span>Prueba local</span></header>
+<div id="panel" aria-live="polite"></div>
+<footer><button id="back" hidden>← Atrás</button><a id="skip" href="/descubre" target="_blank" rel="noopener">Crear sin IA</a><button id="next" class="cta">Continuar →</button></footer>
+</section>
+</main>
+<script src="/jury.js" type="module"></script>
+</body>
+</html>

@@ -40,6 +40,8 @@ export interface Limits {
   mcp: Limit;
   /** Anonymous store actions (create order, ask for a charge), per client IP. */
   shop: Limit;
+  /** Mensajes entrantes por iMessage (Linq), por remitente (HMAC del número, nunca el número). */
+  linqSender: Limit;
 }
 
 export const DEFAULT_LIMITS: Limits = {
@@ -50,6 +52,7 @@ export const DEFAULT_LIMITS: Limits = {
   webhook: { max: 240, windowS: 60 },
   mcp: { max: 240, windowS: 60 },
   shop: { max: 30, windowS: 60 },
+  linqSender: { max: 12, windowS: 60 },
 };
 
 /** Buckets that stay in process memory even when a database is given. */

@@ -44,11 +44,12 @@ export interface SiteSpec {
   theme: ThemeName;
   accent: string | null;
   logo_url?: string | null;
+  logo_ascii?: string;
   cover_art?: keyof typeof COVER_ART;
   palette?: PaletteSpec | null;
   animations?: "subtle" | "none";
   shipping?: ShippingSpec | null;
-  contact: { whatsapp: string; phone: string; email: string; address: string };
+  contact: { whatsapp: string; phone: string; email: string; address: string; website?: string; instagram?: string; facebook?: string; tiktok?: string };
   faq: Array<{ q: string; a: string }>;
 }
 
@@ -145,6 +146,27 @@ function optionalHex(v: unknown, field: string): string | null {
   return v;
 }
 
+export const SOCIALS = { website: "Sitio web", instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok" } as const;
+
+export function contactLinks(contact: SiteSpec["contact"]) {
+  return (Object.keys(SOCIALS) as (keyof typeof SOCIALS)[]).flatMap(key => {
+    const raw = text(contact[key], "contact." + key, 400);
+    if (!raw) return [];
+    const absolute = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : "https://" + raw;
+    const href = safeRemoteImageUrl(absolute, "contact." + key);
+    const host = new URL(href).hostname;
+    if (key !== "website" && host !== key + ".com" && !host.endsWith("." + key + ".com")) {
+      throw invalid("Revisa el enlace de " + SOCIALS[key]);
+    }
+    return [{ key, label: SOCIALS[key], href }];
+  });
+}
+
+export function whatsappHref(number: string) {
+  const digits = number.replace(/\D/g, "");
+  return "https://wa.me/" + (digits.length === 10 && !number.startsWith("+") ? "52" : "") + digits;
+}
+
 export function validateSpec(body: Record<string, unknown>): SiteSpec {
   const theme = (body.theme ?? "conversion") as string;
   if (!(THEMES as readonly string[]).includes(theme)) throw invalid(`theme must be one of ${THEMES.join(", ")}`);
@@ -225,6 +247,10 @@ export function validateSpec(body: Record<string, unknown>): SiteSpec {
     if (typeof body.cover_art !== "string" || !Object.hasOwn(COVER_ART, body.cover_art)) throw invalid("unknown cover_art");
     out.cover_art = body.cover_art as keyof typeof COVER_ART;
   }
+  for (const {key, href} of contactLinks(c as SiteSpec["contact"])) out.contact[key] = href;
+  const ascii = text(body.logo_ascii, "logo_ascii", 16);
+  if (ascii && !/^[ -~]+$/.test(ascii)) throw invalid("logo_ascii must be printable ASCII");
+  if (ascii) out.logo_ascii = ascii;
   if (logoUrl) out.logo_url = logoUrl;
   if (palette) out.palette = palette;
   if (animRaw !== "subtle") out.animations = animRaw;
@@ -341,9 +367,10 @@ export function buildAppFiles(slug: string, spec: SiteSpec, products: ProductRow
   }
 
   const channels: Array<Record<string, unknown>> = [{ kind: es("Pedido"), value: "Pedir y pagar con CoDi", href: orderPath }];
-  if (spec.contact.whatsapp) channels.push({ kind: es("WhatsApp"), value: spec.contact.whatsapp, href: `https://wa.me/${spec.contact.whatsapp.replace(/^\+/, "")}` });
+  if (spec.contact.whatsapp) channels.push({ kind: es("WhatsApp"), value: spec.contact.whatsapp, href: whatsappHref(spec.contact.whatsapp) });
   if (spec.contact.phone) channels.push({ kind: es("Teléfono"), value: spec.contact.phone, href: `tel:${spec.contact.phone}` });
   if (spec.contact.email) channels.push({ kind: es("Correo"), value: spec.contact.email, href: `mailto:${spec.contact.email}` });
+  for (const { label, href } of contactLinks(spec.contact)) channels.push({ kind: es(label), value: label, href });
   files["content/contact.iesy"] = contract({
     Identity: `${appId}.contact`, Capability: "action", Representation: "contact", Anchor: "contacto", Nav: es("Contacto"),
     Content: { eyebrow: es("Contacto"), title: es("¿Hablamos?"), subtitle: es(spec.contact.address || "Escríbenos o haz tu pedido en línea"), channels, note: es("Pagos con CoDi, confirmados por Pey. ISyMarket no guarda tu dinero.") },

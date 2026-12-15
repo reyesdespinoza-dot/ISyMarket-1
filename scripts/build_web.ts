@@ -27,6 +27,8 @@ const gallery = await Bun.build({
 if (!gallery.success) throw new Error(gallery.logs.join("\n"));
 
 const fonts = [
+  // The home panel uses only variable weights. Keep optical sizes for storefronts and Studio.
+  { pkg: "@fontsource-variable/fraunces", file: "files/fraunces-latin-wght-normal.woff2", out: "font-fraunces-text.woff2" },
   { pkg: "@fontsource-variable/fraunces", file: "files/fraunces-latin-opsz-normal.woff2", out: "font-fraunces.woff2" },
   { pkg: "@fontsource-variable/inter", file: "files/inter-latin-wght-normal.woff2", out: "font-inter.woff2" },
 ];

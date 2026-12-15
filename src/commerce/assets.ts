@@ -395,18 +395,24 @@ export function validateImageBinary(bytes: Uint8Array, declaredMime?: string): {
   if (bytes.byteLength === 0) throw invalid("empty image payload");
   if (bytes.byteLength > MAX_IMAGE_BYTES) throw invalid(`image exceeds ${MAX_IMAGE_BYTES} bytes`);
 
-  // Check for SVG / XML text first and fail closed on active scripts/handlers
-  const headText = Buffer.from(bytes.subarray(0, Math.min(bytes.byteLength, 2048))).toString("utf8");
-  if (declaredMime === "image/svg+xml" || /<svg[\s>]/i.test(headText) || /<\?xml/i.test(headText)) {
+  const rejectSvg = (): never => {
     const full = Buffer.from(bytes).toString("utf8");
     if (/<script\b|on[a-z]+\s*=|javascript:|<foreignObject\b|<iframe\b/i.test(full)) {
       throw invalid("active SVG rejected (script/event-handler/foreignObject detected)");
     }
     throw invalid("SVG uploads are disabled; use PNG, JPEG or WebP");
-  }
+  };
 
+  if (declaredMime === "image/svg+xml") rejectSvg();
+
+  // Check strict binary magic bytes first so valid raster images carrying XMP/C2PA
+  // XML metadata headers (e.g. GPT-Image or camera photos) are not misclassified as SVG.
   let mime = "";
-  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) {
     mime = "image/png";
   } else if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     mime = "image/jpeg";
@@ -417,6 +423,8 @@ export function validateImageBinary(bytes: Uint8Array, declaredMime?: string): {
   ) {
     mime = "image/webp";
   } else {
+    const headText = Buffer.from(bytes.subarray(0, Math.min(bytes.byteLength, 2048))).toString("utf8");
+    if (/<svg[\s>]/i.test(headText) || /<\?xml/i.test(headText)) rejectSvg();
     throw invalid("unsupported or invalid image binary (magic bytes must be PNG, JPEG or WebP)");
   }
 
@@ -988,6 +996,12 @@ export function buildSemanticPhotoQueries(query: ProductIdentity | { brand?: str
     if (!queries.some((x) => x.toLowerCase() === clean.toLowerCase())) queries.push(clean);
   };
 
+  // Desambiguar panes mexicanos antes de ampliar la búsqueda.
+  if (/\bbolillos?\b/i.test(folded) && !/encaje/i.test(folded)) push("bolillo bread");
+  if (/\bconchas?\b/i.test(folded) && !/mar|playa/i.test(folded)) push("concha pan dulce");
+  if (/\bdonas?\b/i.test(folded)) push(/chocolate/i.test(folded) ? "chocolate doughnut" : /azucar/i.test(folded) ? "sugar doughnut" : "doughnut");
+  if (/\bbigotes?\b/i.test(folded)) push("bigote pan dulce");
+
   // 1. Concise cleaned query (up to 3 meaningful words)
   if (words.length >= 1 && words.length <= 3) push(words.join(" "));
   else if (words.length > 3) push(words.slice(0, 3).join(" "));
@@ -1240,6 +1254,7 @@ export async function searchAssetCandidates(
   for (const r of settled) {
     if (r.status !== "fulfilled") continue;
     for (const c of r.value) {
+      if (/bolillos?/i.test(target.name) && !/encaje/i.test(target.name) && /encaje|lace|bobbin|bordado/i.test(c.title)) continue;
       if (seenSourceUrls.has(c.source_url)) continue;
       seenSourceUrls.add(c.source_url);
       raw.push(c);
@@ -1308,5 +1323,47 @@ export async function searchAssetCandidates(
       abstained,
       latency_ms: latencyMs,
     },
+  };
+}
+
+// Send only a short visual description to the search providers, never the
+// merchant's site, product database, complete request, or chat history.
+export async function searchWebPhotos(query: unknown, count: unknown = 4, sku?: unknown) {
+  const name = typeof query === "string" ? query.trim() : "";
+  if (name.length < 2 || name.length > 90 || !/^[\p{L}\p{M}\d '’&()-]+$/u.test(name)
+    || /(?:\d[ ()-]*){7}|\b(?:bearer|sk-|xai-|ghp-|nvapi-)/i.test(name)) {
+    throw invalid("Describe la foto con palabras breves, sin enlaces, claves ni datos de contacto.");
+  }
+  const limit = Math.max(1, Math.min(5, Math.floor(Number(count) || 4)));
+  const res = await searchAssetCandidates({ name }, [new OpenverseAssetProvider(limit), new WikimediaCommonsAssetProvider(limit)]);
+  const candidates = [];
+  let size = 0;
+  for (const c of res.candidates) {
+    if (!c.publishable || !c.modifications_allowed || !c.source_url.startsWith("https://")) continue;
+    try { validateIngestionUrl(c.source_url); safeImageUrl(c.source_url, "source_url"); } catch { continue; }
+    if (candidates.length >= limit) break;
+    size += JSON.stringify(c).length;
+    if (size > 9700) break; // also fits in the JSON-encoded CLI event
+    candidates.push(c);
+  }
+  const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const generic = new Set(["pan", "dulce", "bread", "foto", "fotos"]);
+  const words = fold(name).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !generic.has(w));
+  const suggestGenerate = candidates.length > 0 && words.length > 0
+    && !candidates.some((c) => {
+      const title = fold(String(c.title || ""));
+      return words.some((w) => title.includes(w));
+    });
+  return {
+    query: name,
+    candidates,
+    target_sku: typeof sku === "string" ? sku.trim().slice(0, 32) : null,
+    illustrative: true,
+    ...(suggestGenerate ? { suggest_generate: true } : {}),
+    note: suggestGenerate
+      ? "Las fotos pueden no coincidir exactamente. Puedes generar una ilustración con GPT desde Explorar."
+      : candidates.length
+        ? "El comerciante elige la foto y el destino."
+        : "Sin coincidencias verificadas. Prueba otra descripción.",
   };
 }

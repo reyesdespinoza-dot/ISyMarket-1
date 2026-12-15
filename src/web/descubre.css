@@ -216,7 +216,7 @@ h1, h2 { font-family: var(--serif); line-height: 1.12; margin: 0 0 .5rem; font-w
 [data-phase="asking"] .dz-answer :disabled { opacity: .5; }
 .dz-transcribe-note {
   margin: 0;
-  color: #6b7570; /* tenue pero legible (AA sobre --bg) */
+  color: var(--muted);
   font-size: .86rem;
 }
 .dz-slogan-edit, .dz-altzone-box { display: grid; gap: 10px; }

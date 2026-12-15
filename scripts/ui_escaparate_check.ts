@@ -41,15 +41,30 @@ try {
     if (out) await p.screenshot({ path: join(out, name + ".png"), animations: "disabled" });
   }
 
+  // Even a stalled marketplace request must not block the cover or consent.
+  let releaseFeed!: () => void;
+  const gate = new Promise<void>(resolve => { releaseFeed = resolve; });
+  await p.route("**/v1/tasks", async route => {
+    await gate;
+    await route.continue();
+  }, { times: 1 });
   await p.goto(url + "/");
   await acceptFirstVisitNotice(p);
   await p.locator(".im-caption").waitFor();
   await p.waitForFunction(() => document.querySelector<HTMLImageElement>(".im-print img")?.naturalWidth);
+  await p.getByText("Cargando encargos y servicios…").waitFor();
+  releaseFeed();
+  await p.locator(".im-market-head").waitFor();
   await picture("inicio");
+  assert.equal(files.filter(path => path === "/font-fraunces-text.woff2").length, 1);
+  assert(!files.includes("/font-fraunces.woff2"));
   assert(!files.includes("/showcase.js"));
+  assert(!files.includes("/colecciones.js"));
   await p.getByText("Flores", { exact: true }).first().click();
   await p.getByText("Ver catálogo 3D", { exact: true }).click();
   await p.locator(".im-print .vitrina.ready").waitFor();
+  assert(files.includes("/colecciones.js"));
+  assert.equal(await p.locator(".im-choices [aria-pressed=true]").innerText(), "Flores");
   assert.equal(await p.locator(".im-print .vitrina").getAttribute("data-mode"), "3d:estático");
   await picture("catalogo-3d");
   await p.getByText("Ver ilustración", { exact: true }).click();

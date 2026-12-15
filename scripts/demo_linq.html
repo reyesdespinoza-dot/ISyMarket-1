@@ -1,0 +1,92 @@
+<!-- El panel derecho es la vista real de Tienda y cobro de Studio. -->
+<style>
+body {display:grid;grid-template-columns:minmax(350px, 45%) minmax(0,1fr);background:var(--bg)}
+#shell {display:block;grid-column:2;grid-row:1}
+#shell :is(.rail,.chat-pane,.rail-backdrop,.artifact-controls,.artifact-head,.artifact-foot),.linq-card+.shop-card {display:none}
+#shell #artifact-pane {position:static;display:flex;height:100%;width:100%;box-shadow:none;transform:none;visibility:visible}
+#shop-view {padding:22px clamp(10px,4vw,72px)}
+#artifact-pane::before {content:"Studio   /   Horno de barrio";padding:22px 5%;font-weight:bold;border-bottom:1px solid var(--border)}
+#customer {grid-column:1;grid-row:1;height:100dvh;display:flex;flex-direction:column;padding:22px clamp(14px,3vw,44px);background:#101519;color:#fff;font-size:15px}
+#customer b {font-size:18px}
+#customer small {display:block;margin:5px 0;color:#b1beca}
+#linq-history {flex:1;overflow:auto;overscroll-behavior:contain;padding:15px 5px 12px 0}
+#linq-history p {padding:10px 15px;border-radius:18px 18px 18px 5px;margin:7px 0;white-space:pre-line;max-width:90%;width:fit-content;background:#253039;overflow-wrap:anywhere}
+#linq-history .buyer {background:#0667cd;margin-left:auto;border-radius:18px 18px 5px 18px}
+#quick, #compose {display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+#customer button, #customer input {color:inherit;border-radius:24px;background:none;font:inherit;border:1px solid #516171;padding:8px 13px}
+#customer button {cursor:pointer;background:#1c2933;font-size:14px}
+#customer button:hover {border-color:white}
+#customer input {flex:1;min-width:0}
+#customer #pay {background:#60edac;color:#043420;font-weight:bold}
+#customer #compose button {background:#0667cd}
+#customer #pay:disabled {opacity:.48;cursor:default}
+@media(max-width:760px){
+  body {display:flex;flex-direction:column;overflow-y:auto;height:auto}
+  #customer {order:-1;height:72dvh;min-height:480px}
+  #shell {height:85dvh;min-height:500px}
+}
+</style>
+<section id="customer" aria-label="Cliente simulado">
+  <b>Mensajes · ISyMarket</b>
+  <small>Prueba local de iMessage y Pey · Sin envíos ni cobros reales</small>
+  <div id="linq-history" role="log"></div>
+  <div id="hint" role="status"></div>
+  <div id="quick">
+    <button data-text="¿Quién vende bolillos cerca de 06700?">Buscar cerca</button>
+    <button data-text="tienda:horno">Elegir Horno</button>
+    <button data-text="Quiero 2 bolillos y una concha">Pedir pan · $15</button>
+    <button data-text="Sí">Sí</button><button data-text="No">No</button>
+    <button id="pay" disabled>Simular pago</button>
+  </div>
+  <form id="compose"><input id="message" aria-label="Mensaje" placeholder="Escribe un mensaje…" maxlength="400" autocomplete="off" required><button>Enviar</button></form>
+</section>
+<script type="module">
+const q = s => document.querySelector(s);
+document.title = "Horno de barrio · Linq en Studio";
+async function post(path, body = {}) {
+  const r = await fetch("/demo/" + path, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if (!r.ok) throw Error("Revisa el estado del pedido e inténtalo de nuevo.");
+  return r.json();
+}
+localStorage.setItem("ism.studio.v1",JSON.stringify(await post("start")));
+await import("/studio.js");
+const open = setInterval(() => {
+  if (!q("#toggle-artifact").hidden && q("#tab-shop")) {
+    q("#tab-shop").click();
+    clearInterval(open);
+  }
+},100);
+const messages = q("#linq-history"), pay = q("#pay");
+let busy = false, previous = "";
+async function update(action = "updates", text = "") {
+  if (busy) return;
+  busy = true;
+  try {
+    const r = await post(action, {text});
+    const latest = JSON.stringify(r.messages);
+    if (action !== "updates") q("#hint").textContent = "";
+    if (previous !== latest) {
+      previous = latest;
+      messages.replaceChildren();
+      const add = (from,text) => {
+        const p = document.createElement("p");
+        p.textContent = text;
+        p.className = from;
+        messages.append(p);
+      };
+      if (!r.messages.length) add("shop","Empieza con «Buscar cerca» o elige Horno y pide pan. Confirma con «Sí», propón los minutos en Studio y acepta el tiempo aquí para probar el pago.");
+      for (const m of r.messages) add(m.from,m.text);
+      messages.scrollTop = messages.scrollHeight;
+      q(".linq-card .shop-card-content > button")?.click();
+    }
+    pay.disabled = !r.payable;
+    if (action === "send") q("#message").value = "";
+  } catch (err) { q("#hint").textContent = err.message; }
+  finally { busy = false; }
+}
+q("#compose").onsubmit = e => { e.preventDefault(); update("send",q("#message").value); };
+for (const b of document.querySelectorAll("#quick [data-text]")) b.onclick = () => update("send",b.dataset.text);
+pay.onclick = () => update("pay");
+await update();
+setInterval(() => { if (!document.hidden) update(); }, 1300);
+</script>

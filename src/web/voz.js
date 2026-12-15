@@ -598,11 +598,11 @@ export function voiceButton(target, { lang = "es-MX", append = false, wave, disa
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "im-voice";
-  btn.setAttribute("aria-label", "Dictar en vez de escribir");
   const setLabel = (listening) => {
     btn.classList.toggle("on", listening);
     btn.setAttribute("aria-pressed", listening ? "true" : "false");
     btn.textContent = listening ? "Detener" : "Hablar";
+    btn.setAttribute("aria-label", listening ? "Detener dictado" : "Hablar para dictar la respuesta");
   };
   setLabel(false);
   if (disabledReason) {

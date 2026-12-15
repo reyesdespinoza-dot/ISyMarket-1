@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Instalador local de ISyMarket. Sin sudo, sin pip y sin leer archivos .env del proyecto."""
+import argparse
+import base64
+import getpass
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.request
+import webbrowser
+
+ROOT = Path(__file__).resolve().parent
+DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local"/"share") / "isymarket" / "jurado"
+VERSIONS = dict(re.findall(r"^# (bun|codex)==([\d.]+)$", (ROOT/"requirements.txt").read_text(encoding="utf8"), re.M))
+TOOLS = json.loads((ROOT/"scripts"/"jury-tools.json").read_text())
+EXE = ".exe" if os.name == "nt" else ""
+
+
+def package(name):
+    system = {"Linux":"linux", "Darwin":"darwin", "Windows":"win32"}.get(platform.system())
+    cpu = {"amd64":"x64", "x86_64":"x64", "aarch64":"arm64", "arm64":"arm64"}.get(platform.machine().lower())
+    if name == "bun":
+        return "@oven/bun-" + str("windows" if system == "win32" else system) + "-" + str("aarch64" if cpu == "arm64" else cpu) + ":" + VERSIONS[name]
+    return f"@openai/codex:{VERSIONS[name]}-{system}-{cpu}"
+
+
+def executable(name, install=True):
+    folder = DATA/"tools"/(name+"-"+VERSIONS[name])
+    binary = folder/(name+EXE)
+    if binary.is_file():
+        return str(binary)
+    found = shutil.which(name)
+    if found and (name != "bun" or subprocess.check_output([found, "--version"], text=True).strip() == VERSIONS[name]):
+        return found
+    if not install:
+        return None
+    spec = TOOLS.get(package(name))
+    if not spec:
+        raise RuntimeError(f"Instala {name} {VERSIONS[name]} para tu plataforma o usa Linux en WSL.")
+    print(f"Descargando {name} {VERSIONS[name]} en tu perfil local…", flush=True)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    digest = hashlib.sha512()
+    with tempfile.TemporaryFile() as archive:
+        with urllib.request.urlopen(spec["url"], timeout=90) as stream:
+            total = int(stream.headers.get("Content-Length") or 0)
+            while chunk := stream.read(1024*1024):
+                digest.update(chunk)
+                archive.write(chunk)
+                if archive.tell() % (16*1024*1024) == 0:
+                    suffix = f" de {total//1048576} MiB" if total else " MiB"
+                    print(f"  {name} · {archive.tell()//1048576}{suffix}", flush=True)
+        if base64.b64encode(digest.digest()).decode() != spec["sha512"]:
+            raise RuntimeError("La descarga no coincide con la versión verificada.")
+        archive.seek(0)
+        with tarfile.open(fileobj=archive, mode="r:gz") as tar:
+            files = [m for m in tar if m.isfile() and Path(m.name).name == binary.name]
+            if len(files) != 1:
+                raise RuntimeError("El paquete no contiene el ejecutable esperado.")
+            with tempfile.NamedTemporaryFile(dir=folder, delete=False) as tmp:
+                with tar.extractfile(files[0]) as src:
+                    shutil.copyfileobj(src, tmp)
+            Path(tmp.name).chmod(0o700)
+            os.replace(tmp.name, binary)
+    return str(binary)
+
+
+def isolated_env(bun, codex):
+    keys = ("HOME","USER","USERPROFILE","LANG","LC_ALL","TERM","TMPDIR","TEMP","TMP","SystemRoot","SYSTEMROOT",
+            "APPDATA","LOCALAPPDATA","PATHEXT","DISPLAY","WAYLAND_DISPLAY","XAUTHORITY","XDG_RUNTIME_DIR",
+            "XDG_CURRENT_DESKTOP","DBUS_SESSION_BUS_ADDRESS","PATH","SHELL","SSL_CERT_FILE")
+    env = {key:os.environ[key] for key in keys if key in os.environ}
+    env["PATH"] = os.pathsep.join([str(Path(x).parent) for x in (bun,codex) if x] + [os.environ.get("PATH","")])
+    env["ISYMARKET_DB"] = str(DATA/"studio.sqlite")
+    env["XDG_DATA_HOME"] = str(DATA.parent.parent)
+    return env
+
+
+def check_port(port):
+    with socket.socket() as sock:
+        try:
+            if os.name != "nt":
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("127.0.0.1", port))
+        except OSError:
+            raise RuntimeError(f"El puerto {port} está ocupado. Vuelve a abrir la sesión existente o usa --port {port+10}.") from None
+
+
+def linq_options(env, port):
+    print("Usa una línea de prueba dedicada. El receptor local solo acepta el webhook de Linq.")
+    print(f"Enruta tu HTTPS público al puerto local {port+2} y registra message.received en")
+    print("https://TU-DOMINIO/v1/webhooks/linq?version=2026-02-03 con filtro para tu línea.")
+    if not sys.stdin.isatty():
+        raise RuntimeError("Usa una terminal interactiva para introducir las claves.")
+    for key, label in [("LINQ_API_KEY","Clave de Linq"),("LINQ_NUMBER","Número de Linq (+ y código de país)"),
+                       ("ISYMARKET_PUBLIC_URL","Origen HTTPS del receptor"),("LINQ_WEBHOOK_SECRET","Secreto de la suscripción")]:
+        env[key] = (getpass.getpass(label+" · oculto: ") if key in ("LINQ_API_KEY","LINQ_WEBHOOK_SECRET")
+                    else input(label+": ")).strip()
+        if not env[key]:
+            raise RuntimeError("Configuración de Linq cancelada.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="ISyMarket · instalación y conexión de cuentas para la demo")
+    parser.add_argument("action", choices=["setup","login","doctor","linq","pey"])
+    parser.add_argument("profile", nargs="?")
+    parser.add_argument("--port", type=int, default=18842, help="puerto local de Studio")
+    parser.add_argument("--solo-clave", action="store_true", help="con pey, prueba la API key sin consultar el estado de una cuenta bancaria")
+    parser.add_argument("--no-browser", action="store_true", help="muestra la dirección sin abrir el navegador")
+    parser.add_argument("--no-codex", action="store_true", help="omite la descarga opcional de Codex")
+    parser.add_argument("--linq", action="store_true", help="recibe pruebas desde tu línea de Linq en modo de solo entrada")
+    args = parser.parse_args()
+    if args.solo_clave and args.action != "pey":
+        parser.error("Usa python3 wizard pey --solo-clave.")
+    if not 1024 <= args.port <= 65533:
+        parser.error("Elige un puerto entre 1024 y 65533.")
+    if args.action == "login" and not re.fullmatch("[a-f0-9]{32}", args.profile or ""):
+        parser.error("Copia el comando completo que te muestra Studio.")
+    if args.action == "setup":
+        for offset in range(3 if args.linq else 2):
+            check_port(args.port+offset)
+    os.umask(0o077)
+    DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+    bun = executable("bun")
+    codex = executable("codex", False)
+    if args.action == "setup" and not codex and not args.no_codex:
+        try:
+            codex = executable("codex")
+        except (OSError, RuntimeError, tarfile.TarError) as exc:
+            print(f"Codex pendiente ({exc}). Puedes seguir con Modo Fácil.")
+    env = isolated_env(bun, codex)
+    cmd = [bun, "--no-env-file"]
+    def run(parts):
+        subprocess.run(cmd+parts, cwd=ROOT, env=env, check=True)
+    if args.action == "login":
+        run(["scripts/codia-login.ts",args.profile])
+        return
+    if args.action == "pey":
+        if not sys.stdin.isatty():
+            raise RuntimeError("Abre una terminal para comprobar Pey.")
+        if args.solo_clave:
+            print("Para probar el acceso se consulta la ruta de transacciones de Pey y se descarta la respuesta sin leer los movimientos.")
+            print("El ID de Usuario de Ajustes no se necesita. Pulsa Intro sin escribir para cancelar.")
+            env["PEY_API_KEY"] = getpass.getpass("Pega la API key de Desarrollador (oculta) y pulsa Intro: ").strip()
+            if not env["PEY_API_KEY"]:
+                print("Consulta cancelada.")
+                return
+            run(["scripts/jury_pey.ts", "--solo-clave"])
+            return
+        print("Para probar la API key sin ID usa python3 wizard pey --solo-clave.")
+        print("Pey · solo lectura. Ambos datos se ocultan al pegar. Pulsa Intro tras cada uno o deja el campo vacío para cancelar.")
+        while True:
+            raw = getpass.getpass("1 de 2 · ID de cuenta CoDi (bankAccountId, 26 caracteres, oculto): ")
+            account = re.sub(r"[\s\u200B]+", "", raw)
+            if not account:
+                print("Consulta cancelada.")
+                return
+            if len(account)==36:
+                print("Parece el ID de Usuario de Ajustes. Aquí necesitas el ID bancario de 26 caracteres. Para probar solo la clave, cancela con Intro y ejecuta python3 wizard pey --solo-clave.")
+                continue
+            if re.fullmatch(r"\d{18}", account.replace("-","")):
+                print("Parece una CLABE. Usa el ID de cuenta que da Pey al registrar tu cuenta CoDi.")
+                continue
+            if re.fullmatch(r"[0-7][0-9A-HJKMNP-TV-Z]{25}", account, flags=re.ASCII | re.I):
+                break
+            print(f"Recibí {len(account)} caracteres sin espacios. Revisa el ID de 26 caracteres de Pey (ULID).")
+        env["PEY_ACCOUNT_ID"] = account
+        print("ID recibido. Ahora pega la API key de Desarrollador. Aunque no veas caracteres, pulsa Intro.")
+        env["PEY_API_KEY"] = getpass.getpass("2 de 2 · API key de Pey (oculta): ").strip()
+        if not env["PEY_API_KEY"]:
+            print("Consulta cancelada.")
+            return
+        print("Consultando el estado en Pey…", flush=True)
+        run(["scripts/jury_pey.ts"])
+        return
+    if args.action == "linq":
+        if not sys.stdin.isatty():
+            raise RuntimeError("Abre una terminal para introducir tu clave.")
+        env["LINQ_API_KEY"] = getpass.getpass("Tu clave de Linq · oculta: ").strip()
+        if not env["LINQ_API_KEY"]:
+            raise RuntimeError("Consulta de Linq cancelada.")
+        run(["scripts/linq_check.ts","--inspect"])
+        return
+    print("Preparando las dependencias de bun.lock…", flush=True)
+    run(["install","--frozen-lockfile","--ignore-scripts"])
+    if args.action == "doctor":
+        print("Bun", VERSIONS["bun"], "· Dependencias verificadas")
+        for tool in ["codex","claude","grok","agy"]:
+            print(tool, "· disponible" if shutil.which(tool,path=env["PATH"]) else "· opcional, sin instalar")
+        return
+    if args.linq:
+        linq_options(env, args.port)
+    env["JURY_PYTHON"] = sys.executable
+    url = f"http://127.0.0.1:{args.port}/setup"
+    with subprocess.Popen(cmd+["scripts/jury.ts",str(args.port+1)],env=env,cwd=ROOT) as server:
+        try:
+            for _ in range(200):
+                if server.poll() is not None:
+                    raise RuntimeError("No se pudo iniciar el servidor. Revisa el aviso anterior.")
+                try:
+                    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url,timeout=1) as res:
+                        if res.headers.get("X-ISyMarket") == "jury":
+                            break
+                except OSError:
+                    pass
+                time.sleep(.15)
+            else:
+                raise RuntimeError("Studio tardó demasiado en iniciar.")
+            print(f"\nAbre {url}\nMantén esta terminal abierta. Ctrl+C detiene los servidores de prueba.",flush=True)
+            if not args.no_browser:
+                webbrowser.open(url)
+            server.wait()
+        finally:
+            if server.poll() is None:
+                server.terminate()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nSesión detenida.")
+    except subprocess.CalledProcessError:
+        print("Revisa el mensaje anterior y vuelve a intentarlo.", file=sys.stderr)
+        sys.exit(1)
+    except (OSError, RuntimeError, tarfile.TarError, EOFError) as exc:
+        print("No se completó el paso.",exc,file=sys.stderr)
+        sys.exit(1)

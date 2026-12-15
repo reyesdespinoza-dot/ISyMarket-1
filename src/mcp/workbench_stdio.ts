@@ -10,7 +10,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { authenticate } from "../core/auth";
 import { openDb } from "../core/db";
-import { ALL_WORKBENCH_TOOLS, callTool, wireToolName } from "../agents/workbench";
+import { ALL_WORKBENCH_TOOLS, DESIGN_TOOLS, callTool, wireToolName } from "../agents/workbench";
 import type { DeploymentCapabilities } from "../core/capabilities";
 import { OPEN_WORLD_WORKBENCH_TOOLS, READ_ONLY_WORKBENCH_TOOLS } from "./commerce";
 import { MCP_VERSION } from "./tools";
@@ -47,6 +47,7 @@ if (process.env.ISYMARKET_CAPABILITIES_JSON) {
   }
 }
 
+const tools = process.env.ISYMARKET_DESIGN_ONLY === "1" ? DESIGN_TOOLS : ALL_WORKBENCH_TOOLS;
 const server = new Server(
   { name: "isymarket-workbench", version: MCP_VERSION },
   {
@@ -55,7 +56,7 @@ const server = new Server(
   },
 );
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: ALL_WORKBENCH_TOOLS.map((t) => ({
+  tools: tools.map((t) => ({
     name: wireToolName(t.name),
     description: t.description,
     inputSchema: t.parameters as any,
@@ -74,8 +75,12 @@ const serial = <T>(fn: () => Promise<T>): Promise<T> => {
   tail = run.catch(() => undefined);
   return run;
 };
+// The stdio server belongs to one workbench session.
+const toolContext = {};
 server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const result = await serial(() => callTool(db, authz, siteId, req.params.name, req.params.arguments ?? {}, capabilities));
+  if (tools === DESIGN_TOOLS && !tools.some(t => wireToolName(t.name) === req.params.name))
+    return { content: [{ type: "text", text: JSON.stringify({ error: { code: "UNKNOWN_TOOL" } }) }], isError: true };
+  const result = await serial(() => callTool(db, authz, siteId, req.params.name, req.params.arguments ?? {}, capabilities, toolContext));
   const isError = !!(result && typeof result === "object" && "error" in (result as object));
   return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result as Record<string, unknown>, isError };
 });

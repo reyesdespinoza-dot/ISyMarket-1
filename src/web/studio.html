@@ -92,11 +92,16 @@
             <button type="button" class="icon-btn attach-btn" id="attach-btn" title="Subir fotos de productos o logo (PNG, JPG o WebP, hasta 5 MB)" aria-label="Subir fotos o logo">
               <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2.5"/><circle cx="7.5" cy="8.5" r="1.2"/><path d="M17 13l-3.6-3.6a1.2 1.2 0 0 0-1.7 0L6 15"/></svg>
             </button>
-            <label class="backend-wrap" title="Motor del agente (avanzado): con qué modelo se escribe la tienda">
-              <span class="backend-dot" id="backend-dot"></span>
-              <select id="backend-select" aria-label="Motor del agente (avanzado)"></select>
-            </label>
-            <span class="composer-hint" id="composer-hint">El agente edita el borrador; tú decides cuándo publicar.</span>
+            <div class="explore-wrap" id="explore-wrap">
+              <button type="button" class="icon-btn explore-btn" id="explore-btn" title="Buscar fotos con licencia o generar una ilustración con GPT" aria-label="Explorar" aria-haspopup="dialog" aria-expanded="false" aria-controls="explore-menu">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><polygon points="12.8 7.2 11.1 11.1 7.2 12.8 8.9 8.9 12.8 7.2"/></svg>
+                <span>Explorar</span>
+              </button>
+              <div class="explore-menu" id="explore-menu" role="dialog" aria-label="Explorar imágenes" hidden></div>
+            </div>
+            <select id="backend-select" aria-label="Modelo de CoDiA" hidden></select>
+            <div id="model-picker" class="mp"></div>
+            <span class="composer-hint" id="composer-hint">Tú decides cuándo publicar.</span>
           </div>
           <div class="composer-actions">
             <button type="button" class="stop-btn" id="stop-btn" hidden>Detener</button>
@@ -105,6 +110,7 @@
             </button>
           </div>
         </div>
+        <label class="cd-memory"><input type="checkbox" id="codia-memory"><strong>Memoria</strong> Compartir con el modelo un resumen de hasta 6 turnos y sus herramientas</label>
       </form>
     </div>
   </main>

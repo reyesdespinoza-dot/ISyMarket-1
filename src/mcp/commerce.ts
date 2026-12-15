@@ -38,6 +38,7 @@ export const READ_ONLY_WORKBENCH_TOOLS = new Set<string>([
   "accounting.list_entries",
   "accounting.reconcile_preview",
   "assets.search_candidates",
+  "site_search_web_templates",
   "assets.get_rights",
   "assets.suggest_external_prompt",
   "site_recommend_templates",
@@ -51,6 +52,7 @@ export const READ_ONLY_WORKBENCH_TOOLS = new Set<string>([
 
 export const OPEN_WORLD_WORKBENCH_TOOLS = new Set<string>([
   "assets.search_candidates",
+  "site_search_web_templates",
   "assets.generate_image",
   "studio_orchestrate",
 ]);

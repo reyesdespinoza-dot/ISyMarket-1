@@ -5,7 +5,8 @@
 // Hackatón §6 «Cobrar con CoDi»: encoder de QR (paulmillr/qr, ver licencia en qr.js).
 // Los QR presenciales codifican URLs REALES de la tienda publicada; el QR CoDi con importe
 // lo genera Pey por operación cuando el cliente paga. Ningún QR marca pagos por escaneo.
-import { encodeQR } from "./qr.js";
+import { initialConfig } from "./config_inicio.js";
+import { renderGallery } from "./galeria.js";
 // Primera visita, términos y cookies: compartidos con las entradas directas de la demo (first_visit.js).
 // El Aviso de privacidad es la página real /privacidad (PR #23); nunca el borrador local.
 import { hasConsent, openLegal, readCookies, showConsent } from "./avisos.js";
@@ -1409,13 +1410,7 @@ async function showcaseProducts(limit = 5) {
   return picks;
 }
 
-async function market() {
-  const version = routeVersion;
-  const [tasks, services] = await Promise.all([api("GET", "/v1/tasks"), api("GET", "/v1/services")]);
-  // Punto 41: sin encargos abiertos, el bloque exhibe productos de tiendas distintas
-  // en lugar del botón «Publicar lo que busco» que solía estar ahí.
-  const showcase = tasks.length ? [] : await showcaseProducts();
-  if (version !== routeVersion) return;
+function market() {
   // Portada del hackatón (Entrega A, 10.12.2026): móvil primero, fondo petróleo mate, sin confeti.
   // Logos oficiales de Pey/CoDi (docs.pey.mx/brand-assets) con ayuda independiente por marca.
   document.body.classList.add("home-cover");
@@ -1473,13 +1468,24 @@ async function market() {
 
   const gallery = h("div", { class: "im-gallery", "aria-label": "Ejemplos de tiendas" });
   cover.querySelector(".im-cover-inner").append(gallery);
-  let closed = false, unmount;
-  cleanup.push(() => { closed = true; unmount?.(); });
-  import("./colecciones.js").then(({ mountGallery }) => {
-    if (!closed) unmount = mountGallery(gallery, (products, accent) => vitrina(products, accent, false));
-  }).catch(() => gallery.remove());
+  cleanup.push(renderGallery(gallery, h, (products, accent) => vitrina(products, accent, false)));
 
+  // The cover and consent controls do not depend on the marketplace feeds.
   const liveMarket = h("section", { class: "im-section", id: "mercado-vivo" },
+    h("p", { role: "status" }, "Cargando encargos y servicios…"));
+  if (!demoStore) {
+    Promise.all([api("GET", "/v1/tasks"), api("GET", "/v1/services")]).then(async ([tasks, services]) => {
+      // Punto 41: sin encargos abiertos, el bloque exhibe productos de tiendas distintas
+      // en lugar del botón «Publicar lo que busco» que solía estar ahí.
+      const showcase = tasks.length ? [] : await showcaseProducts();
+      if (liveMarket.isConnected) liveMarket.replaceChildren(...marketListings(tasks, services, showcase));
+    }).catch(() => {
+      liveMarket.replaceChildren(h("p", { role: "status" }, "No se pudieron cargar los encargos y servicios."),
+        h("button", { onclick: () => route("market") }, "Reintentar"));
+    });
+  }
+  function marketListings(tasks, services, showcase = []) {
+    return [
     h("div", { class: "im-market-head" },
       h("div", {},
         h("h2", {}, "Lo que busca la comunidad"),
@@ -1510,7 +1516,8 @@ async function market() {
       h("p", {}, s.description),
       h("div", { class: "foot" }, h("span", { class: "price" }, fmtMoney(s.price_cents)), h("span", { class: "meta" }, `${s.delivery_days} días · ${STATE[s.validation_mode] || s.validation_mode}`)))))
       : null,
-  );
+    ];
+  }
 
   page(
     cover,
@@ -4120,7 +4127,7 @@ function tillTab(ctx) {
       return h("span", { class: "chip ok" }, FUL.DELIVERED);
     }
     if (o.status === "OPEN" && o.channel === "ONLINE" && (o.negotiation_status === null || o.negotiation_status === "EXPIRED")) {
-      if (!o.stock_approval_required && s.negotiation_required !== 1) return h("span", { class: "meta" }, "Esperando tu cobro");
+      if (!o.stock_approval_required && !o.approval_required && s.negotiation_required !== 1) return h("span", { class: "meta" }, "Esperando tu cobro");
       return h("div", {},
         h("div", { class: "order-actions" }, PREP_QUICK.map((m) => h("button", { class: "quick-min", "data-minutes": String(m), onclick: proposeTime(o.id) }, `${m} min`)),
           h("span", { class: "order-actions", style: "display:inline-flex" }, h("input", { class: "min", type: "number", min: "10", max: "240", step: "1", inputmode: "numeric", placeholder: "120", "aria-label": "Minutos personalizados" }), h("button", { class: "quick-min", onclick: proposeTime(o.id) }, "Enviar"))),
@@ -4168,7 +4175,7 @@ function tillTab(ctx) {
       h("button", { class: "primary", onclick: save }, "Guardar De vecinito"));
   };
   // Hackatón §6: pinta el QR en <canvas> desde la matriz cruda (nunca innerHTML, cero markup inyectado).
-  const qrCanvas = (url) => {
+  const qrCanvas = (url, encodeQR) => {
     const bits = encodeQR(url, "raw", { ecc: "medium", border: 4 });
     const px = 8;
     const c = document.createElement("canvas");
@@ -4186,7 +4193,17 @@ function tillTab(ctx) {
   const codiCard = () => {
     const storeUrl = `${location.origin}/tienda/${s.slug}`;
     const box = h("div", { class: "qr-box" });
-    const show = (url, label) => box.replaceChildren(qrCanvas(url), h("p", { class: "meta" }, label), h("a", { class: "meta", href: url, target: "_blank", rel: "noopener" }, url));
+    let selectedUrl;
+    const show = async (url, label) => {
+      selectedUrl = url;
+      box.replaceChildren(h("p", { class: "meta" }, label), h("a", { class: "meta", href: url, target: "_blank", rel: "noopener" }, url));
+      try {
+        const { encodeQR } = await import("./qr.js");
+        if (url === selectedUrl) box.prepend(qrCanvas(url, encodeQR));
+      } catch {
+        if (url === selectedUrl) box.append(h("p", {}, "No se pudo generar el QR. Puedes compartir el enlace."));
+      }
+    };
     const summary = h("summary", {}, "Cobrar con CoDi — QR presencial para imprimir o mostrar");
     if (s.status !== "PUBLISHED")
       return h("details", { class: "codi-qr" }, summary, h("p", { class: "meta" }, "Publica tu tienda para activar los QR: llevan a tu catálogo en línea."));
@@ -4524,7 +4541,7 @@ async function paymentPanel(c) {
 }
 
 async function boot() {
-  try { CONFIG = await api("GET", "/v1/config"); } catch {}
+  CONFIG = (await initialConfig) ?? CONFIG;
   const b = $("#mode-banner");
   b.className = "banner " + CONFIG.payments_mode;
   b.textContent = { off: "Contratos, entregas y aceptación funcionan; aceptado no es lo mismo que pagado.",

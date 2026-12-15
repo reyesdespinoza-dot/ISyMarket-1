@@ -17,6 +17,7 @@ import { FixturePeyClient } from "../payments/fixture_pey";
 import { HttpPeyClient } from "../payments/pey_client";
 import { pinPaymentsMode, type PaymentsConfig, type PaymentsMode } from "../payments/payments";
 import { parseProviderPayoutKyc } from "../payments/payout_policy";
+import { linqFromEnv, linqTick } from "../channels/linq_agent";
 
 const dbPath = process.env.ISYMARKET_DB ?? "data/isymarket.sqlite";
 if (dbPath !== ":memory:") mkdirSync(dirname(dbPath), { recursive: true });
@@ -105,5 +106,20 @@ if (anchorLog) {
   // Only a hard kill (SIGKILL, power loss) leaves up to one interval of events outside the file.
   for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => { anchorTick(); process.exit(0); });
 }
-const server = Bun.serve({ port, hostname, maxRequestBodySize: MAX_REQUEST_BODY_BYTES, fetch: createApp(db, { devSignup, payments, hosting, siteModel, converseAdapter, tts, frameAncestors, workbench, webDir: join(import.meta.dir, "../web"), publicUrl: process.env.ISYMARKET_PUBLIC_URL ?? null, demoStoreSlug: process.env.ISYMARKET_DEMO_STORE_SLUG ?? null, videoUrl: process.env.ISYMARKET_VIDEO_URL ?? null, videoEmbed: process.env.ISYMARKET_VIDEO_EMBED === "1", corsOrigins, trustProxy, auditAnchor: { signer: auditSigner, log: anchorLog } }) });
-console.log(`isymarket listening on http://${server.hostname}:${server.port} db=${dbPath} dev_signup=${devSignup} payments=${mode} owner=${payments.accountOwnerHandle ?? "-"} sandbox=${sandbox} builder=${builder} hosting=${hosting.name} trust_proxy=${trustProxy} audit_key=${auditSigner.keyId} anchors=${anchorLog ? anchorLog.path : "off"} cors=${corsOrigins.length ? corsOrigins.join(",") : "off"} tts=${tts?.mode ?? "off"} assistant=${siteModel ? siteModel.name : "off"} ai_editor=${converseAdapter ? converseAdapter.model : "local-parser"} agents=${workbench.backends.map((b) => b.id + (b.operatorOnly ? "(operator)" : "")).join(",") || "off"}`);
+// Pedidos por iMessage (Linq). Apagado salvo LINQ_MODE=fixture|live. Cada 20 s cuenta a los clientes
+// lo que pasó con sus pedidos (propuesta de la tienda, pago confirmado por Pey, listo) y vacía la cola.
+const linq = linqFromEnv(process.env, dbPath);
+if (linq?.mode === "fixture" && payments.mode === "live") throw new Error("Linq fixture requires PEY_MODE=fixture or off");
+if (linq) {
+  const linqDeps = { db, linq, pay: payments, publicUrl: process.env.ISYMARKET_PUBLIC_URL ?? null };
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    linqTick(linqDeps)
+      .catch((e) => console.error("linq follow-up failed:", e instanceof Error ? e.name : "error"))
+      .finally(() => (busy = false));
+  }, 20_000).unref();
+}
+const server = Bun.serve({ port, hostname, maxRequestBodySize: MAX_REQUEST_BODY_BYTES, fetch: createApp(db, { devSignup, payments, hosting, siteModel, converseAdapter, tts, frameAncestors, workbench, webDir: join(import.meta.dir, "../web"), publicUrl: process.env.ISYMARKET_PUBLIC_URL ?? null, demoStoreSlug: process.env.ISYMARKET_DEMO_STORE_SLUG ?? null, videoUrl: process.env.ISYMARKET_VIDEO_URL ?? null, videoEmbed: process.env.ISYMARKET_VIDEO_EMBED === "1", corsOrigins, trustProxy, auditAnchor: { signer: auditSigner, log: anchorLog }, linq }) });
+console.log(`isymarket listening on http://${server.hostname}:${server.port} db=${dbPath} dev_signup=${devSignup} payments=${mode} owner=${payments.accountOwnerHandle ?? "-"} sandbox=${sandbox} builder=${builder} hosting=${hosting.name} trust_proxy=${trustProxy} audit_key=${auditSigner.keyId} anchors=${anchorLog ? anchorLog.path : "off"} cors=${corsOrigins.length ? corsOrigins.join(",") : "off"} tts=${tts?.mode ?? "off"} assistant=${siteModel ? siteModel.name : "off"} ai_editor=${converseAdapter ? converseAdapter.model : "local-parser"} linq=${linq ? `${linq.mode}(key ${linq.vault.keyId})` : "off"} agents=${workbench.backends.map((b) => b.id + (b.operatorOnly ? "(operator)" : "")).join(",") || "off"}`);

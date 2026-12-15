@@ -107,7 +107,7 @@ herramienta publica: publicar sigue siendo `POST /v1/sites/:id/publish` de una p
 | Método y ruta | Auth | Scope | Notas |
 |---|---|---|---|
 | `GET /v1/agent/backends` | sí | — | motores que **tú** puedes usar: `{backends:[{id, model, operator_only}]}`; los `operator_only` sólo aparecen a handles de `ISYMARKET_OPERATOR_HANDLES` |
-| `POST /v1/sites/:id/agent-sessions` ★ | humano | `site:write` | `{backend, task 5-2000}` ⇒ `201 {id, status:"RUNNING", events}`; acuña un token ligado al proveedor y un grant `ai:generate` de 3 llamadas/15 min; al terminar, revoca el token y el grant queda inutilizable. Una sesión activa por persona (`409 SESSION_RUNNING`); sin motores `503 WORKBENCH_DISABLED` |
+| `POST /v1/sites/:id/agent-sessions` ★ | humano | `site:write` | `{backend, task 2-24000}` ⇒ `201 {id, status:"RUNNING", events}`; acuña un token ligado al proveedor y un grant `ai:generate` de 3 llamadas/15 min; al terminar, revoca el token y el grant queda inutilizable. Una sesión activa por persona (`409 SESSION_RUNNING`); sin motores `503 WORKBENCH_DISABLED` |
 | `POST /v1/sites/:id/ai-generation-grants` | humano | `token:write` | Crea o reemplaza el grant explícito de un token propio con `{token_id,max_generations,max_spend_microusd,max_media_bytes,max_media_objects,ttl_s}`; siempre queda ligado al sitio y a la caducidad del token |
 | `POST /v1/sites/:id/ai-generation-grants/:grant_id` | humano | `token:write` | Revoca el grant; una respuesta del proveedor en curso ya no puede persistirse |
 | `GET /v1/sites/:id/agent-sessions` | humano | `site:write` | últimas 20 sesiones tuyas en ese sitio |
@@ -118,7 +118,7 @@ Toda inserción en `site_media`, incluida una carga manual, comprueba dentro de 
 
 Motores: `fixture` (determinista, sin IA), `nim` (NVIDIA NIM, API compatible con OpenAI),
 `codex` y `claude-code` (CLI oficiales con la sesión del propio operador; **sólo operador**).
-Tope de 12 llamadas a herramientas por sesión (`422 TOO_MANY_STEPS`).
+Sin tope fijo de llamadas por turno. El bucle de herramientas de ISyMarket corta rondas consecutivas idénticas sin progreso (`422 AGENT_STALLED`). Siguen vigentes la caducidad de la sesión, los tiempos de espera del cliente y los presupuestos de generación.
 
 Todas las respuestas llevan `x-request-id`. 401 y 403 quedan en `denied_attempts` con ese id. Para 429, cada instancia registra en stderr como máximo una muestra por minuto con el id y el total omitido desde la muestra anterior. No se persiste el rechazo 429 en SQLite. Límites (429 + `Retry-After`): global por IP, registro por IP, fallos de autenticación por IP (bloqueo), escrituras sensibles por usuario, MCP por usuario, webhook por IP.
 

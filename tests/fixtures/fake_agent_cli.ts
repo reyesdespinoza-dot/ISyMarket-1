@@ -29,6 +29,9 @@ const steps: Array<[string, Record<string, unknown>]> = [
   ["site_publish", {}],
   ["site_build_preview", {}],
 ];
+if (prompt.includes("prueba catálogo largo")) {
+  for (let i = 0; i < 32; i++) steps.unshift(["site_get", {}]);
+}
 let n = 0;
 for (const [name, args] of steps) {
   n++;

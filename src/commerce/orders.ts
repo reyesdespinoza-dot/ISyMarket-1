@@ -115,7 +115,8 @@ function publicView(db: DB, o: Record<string, any>) {
     status: o.status,
     negotiation: negotiationSnapshot(db, o.id),
     stock_approval_required: o.stock_approval_required === 1,
-    negotiation_required: o.channel === "ONLINE" && (o.stock_approval_required === 1 || siteNegotiationRequired(db, o.site_id)),
+    approval_required: o.approval_required === 1,
+    negotiation_required: o.channel === "ONLINE" && (o.stock_approval_required === 1 || o.approval_required === 1 || siteNegotiationRequired(db, o.site_id)),
     fulfillment: (db.query("SELECT status FROM order_fulfillment WHERE order_id = ?").get(o.id) as { status: string } | null)?.status ?? null,
     created_at: o.created_at,
     payment: pay ? { ...pay, live: pay.live === 1, settlement: tx } : null,
@@ -322,8 +323,15 @@ export function quoteOnlineOrder(db: DB, slug: string, body: Record<string, unkn
   };
 }
 
+export interface OnlineOrderOptions {
+  /** Pedidos por iMessage: la tienda debe aceptar en Studio (proponer tiempo) antes de que exista un cobro. */
+  approvalRequired?: boolean;
+  /** Who the audit log names as the creator (default "public"). Never a user id. */
+  actor?: "public" | "linq";
+}
+
 /** Anonymous online order from the store page. Always prices against the live published snapshot. Returns the order token ONCE. */
-export function createOnlineOrder(db: DB, slug: string, body: Record<string, unknown>) {
+export function createOnlineOrder(db: DB, slug: string, body: Record<string, unknown>, opts: OnlineOrderOptions = {}) {
   const token = newOrderToken();
   const site = siteForOrders(db, slug);
   // Persist cleanup independently, even when the incoming checkout later fails validation.
@@ -352,12 +360,12 @@ export function createOnlineOrder(db: DB, slug: string, body: Record<string, unk
        VALUES (?,?,?,'ONLINE','MXN',?,?,0,?,?,?,?,?,?,?,?,'OPEN',NULL,?,'[]',?,?)`,
     ).run(id, s.id, snap.versionId, JSON.stringify(items), subtotal, taxCents, shipping_cents, tipCents, JSON.stringify(delivery), total, `${snap.spec.name}`.slice(0, 30), cleanNote(body.note), sha256Hex("isymarket-order:" + token), reservationExpiresAt, now, now);
     const { costInfo, tracked } = onlineInventoryInTx(db, s.id, items);
-    db.query("UPDATE orders SET inventory_costs = ?, stock_approval_required = ? WHERE id = ?").run(JSON.stringify(costInfo), tracked ? 1 : 0, id);
+    db.query("UPDATE orders SET inventory_costs = ?, stock_approval_required = ?, approval_required = ? WHERE id = ?").run(JSON.stringify(costInfo), tracked ? 1 : 0, opts.approvalRequired ? 1 : 0, id);
     // Hackatón §4: «¡Te están tocando!» nace con la solicitud; sólo una respuesta
     // efectiva del comerciante (o la muerte de la solicitud) la resuelve.
     pushSiteNotificationInTx(db, s.id, id, "ORDER_REQUEST");
     appendEvent(db, {
-      actor: "public",
+      actor: opts.actor ?? "public",
       type: "order.created",
       entity: "order",
       entityId: id,
@@ -371,6 +379,7 @@ export function createOnlineOrder(db: DB, slug: string, body: Record<string, unk
         tip_cents: tipCents,
         total_cents: total,
         stock_approval_required: tracked,
+        approval_required: !!opts.approvalRequired,
         reservation_expires_at: reservationExpiresAt,
       },
     });
@@ -439,8 +448,9 @@ export function listSiteOrders(db: DB, p: Principal, siteId: string) {
   if (!s || !actsForProvider(db, p, s.provider_id)) throw notFound("site not found");
   return db
     .query(
-      `SELECT o.id, o.channel, o.total_cents, o.concept, o.status, o.stock_approval_required, o.customer_id, o.due_at, o.created_at,
+      `SELECT o.id, o.channel, o.total_cents, o.concept, o.status, o.stock_approval_required, o.approval_required, o.customer_id, o.due_at, o.created_at,
               n.status AS negotiation_status, n.prep_minutes, f.status AS fulfillment_status,
+              EXISTS (SELECT 1 FROM linq_order_links l WHERE l.order_id = o.id) AS via_imessage,
               CASE WHEN o.status = 'PAID' THEN o.updated_at END AS paid_at
        FROM orders o
        LEFT JOIN order_negotiations n ON n.order_id = o.id
@@ -530,6 +540,11 @@ function expireStaleOnlineOrdersInTx(db: DB, siteId: string) {
   for (const r of staleNeg) expireStaleNegotiationInTx(db, r.order_id);
 }
 
+/** Persist due expiries for one store. Background sweepers (iMessage follow-up) call this. */
+export function expireStaleOnlineOrders(db: DB, siteId: string) {
+  db.transaction(() => expireStaleOnlineOrdersInTx(db, siteId)).immediate();
+}
+
 function expireStaleOrderPayments(db: DB, orderId: string) {
   const now = nowIso();
   expireStaleOrderPaymentRowsInTx(db, orderId, now);
@@ -572,7 +587,7 @@ export async function payOrder(db: DB, cfg: PaymentsConfig, urls: CommerceUrls, 
     if (o.status !== "OPEN") return { closed: String(o.status) };
     // Hackatón §6D: en tiendas con negociación prendida, el cobro sólo existe DESPUÉS de que el
     // comprador aceptó el tiempo propuesto. Antes de eso no hay QR, ni push, ni link — nada.
-    if (o.channel === "ONLINE" && (o.stock_approval_required === 1 || siteNegotiationRequired(db, o.site_id))) {
+    if (o.channel === "ONLINE" && (o.stock_approval_required === 1 || o.approval_required === 1 || siteNegotiationRequired(db, o.site_id))) {
       expireStaleNegotiationInTx(db, orderId);
       const neg = db.query("SELECT status FROM order_negotiations WHERE order_id = ?").get(orderId) as { status: string } | null;
       if (!neg || neg.status !== "ACCEPTED") return { blocked: "NEGOTIATION_REQUIRED" };
@@ -942,6 +957,7 @@ export function proposeOrderTime(db: DB, p: Principal, orderId: string, body: Re
     if (canSee(db, o, { principal: p }) !== "MERCHANT") throw notFound("order not found");
     if (o.channel !== "ONLINE") throw conflict("la venta en mostrador es cara a cara: no negocia tiempo de preparación", "INVALID_STATE");
     if (o.status !== "OPEN") throw conflict(`el pedido está ${o.status}`, "INVALID_STATE");
+    if (o.approval_required && p.kind !== "human") throw forbidden("only the merchant can approve an iMessage order");
     expireStaleNegotiationInTx(db, orderId);
     const cur = db.query("SELECT status FROM order_negotiations WHERE order_id = ?").get(orderId) as { status: string } | null;
     if (cur?.status === "PROPOSED") throw conflict("ya hay una propuesta esperando la respuesta del comprador", "INVALID_STATE");
