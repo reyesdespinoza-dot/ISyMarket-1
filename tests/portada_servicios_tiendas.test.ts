@@ -32,10 +32,10 @@ test("Menú sin «Ofrecer servicios» y cambio de tienda con sesiones independie
     await page.locator(".im-cover").waitFor();
     await page.click("#menu-toggle");
     // Puntos 42/43: el menú ya no ofrece «Ofrecer servicios»; «Studio IA» se llama
-    // «Estudio CoDIA IA». Con sesión, «Mis contratos» sigue listada (sin cuenta se
-    // comprueba al final, cambiando a «Sin cuenta» desde el selector).
+    // «Estudio CoDIA IA». Punto 45: «Mis contratos» vive dentro del panel «Mi cuenta»;
+    // el menú principal lista «Mi cuenta» para todas las sesiones (cuenta o no).
     expect(await page.getByRole("button", { name: "Ofrecer servicios" }).count()).toBe(0);
-    expect(await page.getByRole("button", { name: "Mis contratos" }).isVisible()).toBe(true);
+    expect(await page.getByRole("button", { name: "Mi cuenta" }).isVisible()).toBe(true);
     const studioLabels = await page.locator('#app-menu a[href="/studio"]').allInnerTexts();
     expect(studioLabels.length).toBe(2);
     for (const label of studioLabels) expect(label).toContain("Estudio CoDIA IA");
@@ -64,13 +64,13 @@ test("Menú sin «Ofrecer servicios» y cambio de tienda con sesiones independie
     expect(await page.locator("#account").inputValue()).toBe("segunda");
     await page.locator(".dash-slug", { hasText: "/pan-sur" }).waitFor();
     expect(await picker.isVisible()).toBe(false);
-    // Punto 42: en «Sin cuenta» el menú aparta «Mis contratos» (la pantalla pediría
-    // cuenta de todos modos). El selector de cuenta vive en el panel: se abre el
-    // menú, se cambia a «Sin cuenta» (route() lo vuelve a cerrar) y se reabre.
+    // Punto 45: «Mis contratos» ya no vive en el menú principal (vive en el panel
+    // «Mi cuenta»); el menú muestra «Mi cuenta» sea o no la sesión «Sin cuenta».
     await page.click("#menu-toggle");
     await page.locator("#account").selectOption("");
     await page.click("#menu-toggle");
-    expect(await page.getByRole("button", { name: "Mis contratos" }).isHidden()).toBe(true);
+    expect(await page.getByRole("button", { name: "Mis contratos" }).count()).toBe(0);
+    expect(await page.getByRole("button", { name: "Mi cuenta" }).isVisible()).toBe(true);
   } finally {
     await browser.close();
     server.stop(true);

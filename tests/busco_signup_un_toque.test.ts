@@ -16,7 +16,7 @@ test("Busco: cuenta de un toque desde el formulario, sin perder lo escrito", asy
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(7000);
     await page.addInitScript((version) => {
-      // Sin cuenta: el punto 42 esconde «Mis contratos»; aquí se prueba el alta.
+      // Sin cuenta: «Mis contratos» vive en el panel «Mi cuenta» (punto 45); aquí se prueba el alta.
       localStorage.setItem("ism.accounts", "{}");
       localStorage.setItem("ism.current", "");
       localStorage.setItem("ism.consent", JSON.stringify({ version, privacy: true }));

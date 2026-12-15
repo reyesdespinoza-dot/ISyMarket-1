@@ -291,21 +291,16 @@ function startSiteNotifier(siteId, bellHost) {
 function stopSiteNotifier() { notify.siteId = null; notify.bell = null; notify.open = false; document.title = notify.baseTitle; }
 
 // ---------- accounts ----------
-/** Punto 42/43: «Mis contratos» sólo se ofrece con sesión activa; sin cuenta el menú
- *  no la lista (la pantalla pediría cuenta de todos modos). El CSS global [hidden]
- *  garantiza que el atributo oculte de verdad. */
-function syncMenuAccount() {
-  document.querySelector('nav.main button[data-view="contracts"]')?.toggleAttribute("hidden", !token());
-}
+/** Punto 45: «Mi cuenta» reúne registro, compras y vender; «Mis contratos» vive dentro
+ *  del panel, no en el menú principal, así que ya no hay nada que ocultar por sesión. */
 function renderAccounts() {
   const sel = $("#account"); fill(sel);
   const accs = store.accounts;
   sel.append(h("option", { value: "", selected: !accs[store.current] }, "Sin cuenta"));
   const labels = accountLabels();
   for (const handle of Object.keys(accs)) sel.append(h("option", { value: handle, selected: handle === store.current }, labels[handle]));
-  syncMenuAccount();
 }
-$("#account").addEventListener("change", (e) => { store.current = e.target.value; syncMenuAccount(); route(); });
+$("#account").addEventListener("change", (e) => { store.current = e.target.value; route(); });
 /** Punto 44: alta de un toque, sin formulario ni contraseña. Un solo «Continuar» crea la
  *  cuenta al instante con un nombre provisional (comprador_xxxx) generado aquí; si alguien
  *  ya lo tiene, se reintenta con otro. Se marca su origen («demo») al crear — nunca se
@@ -355,7 +350,6 @@ function demoSignupDialog(opener, opts) {
     d.querySelector(".primary").focus();
   });
 }
-$("#signup").addEventListener("click", (e) => demoSignupDialog(e.currentTarget));
 
 // ---------- routing ----------
 // Encabezado compacto: en móvil sólo logo y «Menú»; las rutas y la cuenta viven en el panel.
@@ -417,14 +411,14 @@ async function route(name = current, arg, opts) {
   if (name === "stores" && current !== "stores") loadBrowse();
   if (name === "business" && current !== "business" && current !== "site") businessBack = current === "stores" ? "stores" : "market";
   current = name;
-  const top = { task: "market", stores: "market", contract: "contracts", site: "business" }[name] || name;
+  const top = { task: "market", stores: "market", contracts: "account", contract: "account", site: "business" }[name] || name;
   document.querySelectorAll("nav.main button").forEach((b) => { const on = b.dataset.view === top; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   revealActiveNav();
   try {
-    await ({ market, stores: browseStores, publish, contracts, provider, task, contract, business, site, brand })[name](arg, opts);
+    await ({ market, stores: browseStores, publish, contracts, provider, task, contract, business, site, brand, account: accountPanel })[name](arg, opts);
     if (version !== routeVersion) return;
     if (name === "business") view.firstElementChild?.prepend(sectionNavigation(businessBack));
-    const titles = { market: "Inicio", stores: "Comprar", publish: "Busco", contracts: "Mis contratos", provider: "Ser proveedor", task: "Encargo", contract: "Contrato", business: "Mi negocio", site: "Sitio", brand: arg === "codi" ? "CoDi" : arg === "pey-codi" ? "Pey + CoDi" : "Pey" };
+    const titles = { market: "Inicio", stores: "Comprar", publish: "Busco", contracts: "Mis contratos", provider: "Ser proveedor", task: "Encargo", contract: "Contrato", business: "Mi negocio", site: "Sitio", brand: arg === "codi" ? "CoDi" : arg === "pey-codi" ? "Pey + CoDi" : "Pey", account: "Mi cuenta" };
     document.title = (titles[name] || "ISyMarket") + " — ISyMarket";
     if (!opts?.initial) view.focus({ preventScroll: true });
   } catch (err) {
@@ -634,12 +628,67 @@ async function browseStores() {
     listHost);
 }
 // A view that needs an account still shows its own heading and a way out of the dead end.
+// Punto 44/45: el alta de un toque (sin formulario) vive en demoSignupDialog; el botón
+// la abre directamente — ya no existe el botón #signup del header.
 const needAccount = (title, lead) => page(
   h("div", { class: "page-head" }, h("h1", {}, title), lead ? h("p", {}, lead) : null),
   h("div", { class: "empty" }, icon("lock", "lg"), h("b", {}, "Crea o elige una cuenta"),
     h("span", {}, "La cuenta de demostración no pide datos personales ni correo."),
-    h("button", { class: "primary", onclick: () => $("#signup").click() }, "Crear cuenta de demostración")));
+    h("button", { class: "primary", onclick: (e) => demoSignupDialog(e.currentTarget) }, "Crear tu cuenta")));
 const goKey = (fn) => (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
+
+// ---------- Punto 45: panel «Mi cuenta» (registro + comprador + vender) ----------
+// Como «Tu cuenta» de Amazon o «Mi cuenta» de Mercado Libre: un solo lugar donde el
+// visitante se registra (alta de un toque, punto 44), vive su lado de comprador
+// («Mis contratos», «Busco») y, si quiere vender, crea su tienda con CoDIA en /descubre.
+// Sin cuenta no es callejón: la misma pantalla invita a registrarse.
+function accountJoin() {
+  return page(
+    h("div", { class: "page-head" }, h("h1", {}, "Mi cuenta"),
+      h("p", {}, "Únete con un toque: sin formulario y sin contraseña.")),
+    h("div", { class: "empty" }, icon("lock", "lg"), h("b", {}, "Aún no tienes cuenta"),
+      h("span", {}, "Con tu cuenta publicas lo que buscas, guardas tus contratos y puedes crear tu tienda en línea."),
+      h("button", { class: "primary", onclick: (e) => demoSignupDialog(e.currentTarget) }, "Crear tu cuenta"),
+      h("button", { class: "ghost", onclick: () => route("publish") }, "Publicar lo que busco")));
+}
+function accountPanel() {
+  if (!token()) return accountJoin();
+  const handle = store.current;
+  const label = accountLabels()[handle] || "@" + handle;
+  const meta = accountMeta()[handle] || {};
+  const hasStore = Boolean(meta.siteId && meta.siteName && !meta.expired);
+  // Misma fila táctil que la portada (icono + título + subtítulo + flecha), con las
+  // variables del tema.
+  const rowBody = (iconName, title, sub) => [
+    h("span", { class: "account-row-icon", "aria-hidden": "true" }, icon(iconName)),
+    h("span", { class: "account-row-copy" }, h("strong", {}, title), sub ? h("span", {}, sub) : null),
+    icon("arrow", "sm")];
+  const row = (iconName, title, sub, onclick) =>
+    h("button", { type: "button", class: "account-row", onclick }, ...rowBody(iconName, title, sub));
+  // Cambiar de cuenta sin pasar por el header: este selector manda igual que el de arriba.
+  const switchSel = h("select", { id: "account-switch", "aria-label": "Cambiar de cuenta" }); fill(switchSel);
+  const labels = accountLabels();
+  switchSel.append(h("option", { value: "", selected: !store.accounts[store.current] }, "Sin cuenta"));
+  for (const hd of Object.keys(store.accounts)) switchSel.append(h("option", { value: hd, selected: hd === store.current }, labels[hd]));
+  switchSel.addEventListener("change", (e) => { store.current = e.target.value; renderAccounts(); route(); });
+  return page(
+    h("div", { class: "page-head" }, h("h1", {}, "Mi cuenta"),
+      h("p", {}, "Hola, ", h("b", {}, label), ". Desde aquí administras tus compras y, si quieres, tu tienda.")),
+    h("h2", { class: "account-section" }, "Tus compras"),
+    h("div", { class: "account-rows" },
+      row("doc", "Mis contratos", "Los acuerdos que firmas como comprador o proveedor", () => route("contracts")),
+      row("pen", "Publicar lo que busco", "Pide a la comunidad lo que necesitas", () => route("publish"))),
+    h("h2", { class: "account-section" }, "¿Quieres vender?"),
+    h("div", { class: "account-rows" },
+      hasStore
+        ? row("store", "Abrir mi negocio", meta.siteName, () => route("business"))
+        : h("a", { class: "account-row is-create", href: "/descubre" },
+          ...rowBody("bot", "Crea tu tienda en línea", "Cuéntale a CoDIA qué vendes"))),
+    h("div", { class: "account-foot" },
+      h("label", { class: "account-foot-label", for: "account-switch" }, "Cuenta activa"),
+      switchSel,
+      h("button", { type: "button", class: "ghost", onclick: () => { store.current = ""; renderAccounts(); route(); } }, "Salir")));
+}
 
 // Un solo punto para el destino tras el aviso: URL parseada, mismo origen y ruta interna
 // válida (destino.js). Vacío o rechazado -> null y la portada se queda en el inicio.

@@ -239,6 +239,38 @@ dialog.confirm .actions { display: flex; justify-content: flex-end; gap: var(--s
 .page-head { display: grid; gap: var(--s-2); margin-bottom: var(--s-5); }
 .page-head p { margin: 0; color: var(--ink-2); max-width: 62ch; }
 
+/* ---------- Punto 45: panel «Mi cuenta» (registro + compras + vender) ----------
+   Misma fila táctil que la portada (icono + título + subtítulo + flecha), con las
+   variables del tema (claro u oscuro). */
+.account-section { margin: var(--s-5) 0 var(--s-2); font-size: var(--t-sm); font-weight: 650; color: var(--mute); letter-spacing: .06em; text-transform: uppercase; }
+.account-rows { display: grid; gap: var(--s-2); }
+.account-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; min-height: 60px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; text-decoration: none; cursor: pointer; box-shadow: var(--shadow-1); transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.account-row:hover { border-color: var(--line-strong); }
+.account-row:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.account-row-icon { flex: none; width: 40px; height: 40px; border-radius: var(--r-md); display: grid; place-items: center; background: var(--acc-soft); color: var(--acc-ink); }
+.account-row-copy { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.account-row-copy strong { font-size: var(--t-lg); font-weight: 650; line-height: 1.25; }
+.account-row-copy span { font-size: var(--t-sm); line-height: 1.35; color: var(--mute); }
+.account-row > .i-arrow { flex: none; color: var(--acc-ink); }
+.account-row.is-create { background: var(--acc); border-color: var(--acc); color: var(--acc-fg); }
+.account-row.is-create:hover { background: var(--acc-strong); border-color: var(--acc-strong); }
+.account-row.is-create .account-row-icon { background: color-mix(in srgb, var(--acc-fg) 16%, transparent); color: var(--acc-fg); }
+.account-row.is-create .account-row-copy span { color: color-mix(in srgb, var(--acc-fg) 82%, transparent); }
+.account-row.is-create > .i-arrow { color: var(--acc-fg); }
+.account-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.account-foot-label { font-size: var(--t-sm); font-weight: 600; color: var(--ink-2); }
+.account-foot select { flex: 1 1 9rem; min-width: 0; max-width: 16rem; padding: 0 28px 0 12px; min-height: 44px; border-radius: var(--r-pill); font-size: var(--t-sm); font-weight: 500; }
+@media (max-width: 760px) {
+  .account-row { min-height: 54px; padding: 7px 11px; gap: 9px; border-radius: 14px; }
+  .account-row-icon { width: 34px; height: 34px; border-radius: 9px; }
+  .account-row-copy strong { font-size: var(--t-md); line-height: 1.2; }
+  .account-row-copy span { font-size: var(--t-xs); line-height: 1.3; }
+  .account-foot { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .account-foot-label { grid-column: 1 / -1; }
+  .account-foot select { grid-column: 1 / 2; width: 100%; max-width: none; }
+  .account-foot .ghost { grid-column: 2 / 3; }
+}
+
 /* ---------- market */
 .hero-market { display: grid; grid-template-columns: 1.3fr 1fr; gap: var(--s-6); align-items: end; padding: var(--s-4) 0 var(--s-6); border-bottom: 1px solid var(--line); margin-bottom: var(--s-2); }
 .hero-market h1 { max-width: 15ch; }
@@ -553,7 +585,7 @@ dialog.confirm .actions { display: flex; justify-content: flex-end; gap: var(--s
 .i-clock { --m: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z%22/%3E%3C/svg%3E"); }
 
 /* compact account controls on phones */
-@media (max-width: 520px) { #signup { font-size: 0; width: 44px; min-height: 44px; padding: 0; } #signup::before { content: "+"; font-size: 1.25rem; line-height: 1; } .who select { width: 112px; max-width: 112px; } }
+@media (max-width: 520px) { .who select { width: 112px; max-width: 112px; } }
 
 /* ==========================================================================
    ISyMarket Unified Identity (Original + Consola + Órbita + Cuaderno)
