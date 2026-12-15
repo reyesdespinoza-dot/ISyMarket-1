@@ -291,14 +291,21 @@ function startSiteNotifier(siteId, bellHost) {
 function stopSiteNotifier() { notify.siteId = null; notify.bell = null; notify.open = false; document.title = notify.baseTitle; }
 
 // ---------- accounts ----------
+/** Punto 42/43: «Mis contratos» sólo se ofrece con sesión activa; sin cuenta el menú
+ *  no la lista (la pantalla pediría cuenta de todos modos). El CSS global [hidden]
+ *  garantiza que el atributo oculte de verdad. */
+function syncMenuAccount() {
+  document.querySelector('nav.main button[data-view="contracts"]')?.toggleAttribute("hidden", !token());
+}
 function renderAccounts() {
   const sel = $("#account"); fill(sel);
   const accs = store.accounts;
   sel.append(h("option", { value: "", selected: !accs[store.current] }, "Sin cuenta"));
   const labels = accountLabels();
   for (const handle of Object.keys(accs)) sel.append(h("option", { value: handle, selected: handle === store.current }, labels[handle]));
+  syncMenuAccount();
 }
-$("#account").addEventListener("change", (e) => { store.current = e.target.value; route(); });
+$("#account").addEventListener("change", (e) => { store.current = e.target.value; syncMenuAccount(); route(); });
 /** Alta de cuenta de demostración con diálogo propio (plan §4): móvil y accesible, foco en el
  *  campo al abrir, «Cancelar» y Esc cierran devolviendo el foco al botón que lo abrió. Crea con
  *  el mismo POST de siempre y marca su origen («demo») al crear — nunca se infiere por nombre.

@@ -3,7 +3,7 @@ import { chromium } from "playwright-core";
 import { CONSENT_VERSION } from "../src/web/avisos.js";
 import { harness } from "./helpers";
 
-test("Menú de servicios y cambio de tienda con sesiones independientes", async () => {
+test("Menú sin «Ofrecer servicios» y cambio de tienda con sesiones independientes", async () => {
   const h = harness(undefined, { webDir: `${import.meta.dir}/../src/web` });
   const first = await h.user("primera");
   const second = await h.user("segunda");
@@ -31,8 +31,14 @@ test("Menú de servicios y cambio de tienda con sesiones independientes", async 
     await page.goto(server.url.href);
     await page.locator(".im-cover").waitFor();
     await page.click("#menu-toggle");
-    await page.getByRole("button", { name: "Ofrecer servicios" }).click();
-    await page.getByRole("heading", { name: "Nuevo perfil" }).waitFor();
+    // Puntos 42/43: el menú ya no ofrece «Ofrecer servicios»; «Studio IA» se llama
+    // «Estudio CoDIA IA». Con sesión, «Mis contratos» sigue listada (sin cuenta se
+    // comprueba al final, cambiando a «Sin cuenta» desde el selector).
+    expect(await page.getByRole("button", { name: "Ofrecer servicios" }).count()).toBe(0);
+    expect(await page.getByRole("button", { name: "Mis contratos" }).isVisible()).toBe(true);
+    const studioLabels = await page.locator('#app-menu a[href="/studio"]').allInnerTexts();
+    expect(studioLabels.length).toBe(2);
+    for (const label of studioLabels) expect(label).toContain("Estudio CoDIA IA");
     const business = page.locator('#tabbar [data-view="business"]');
     await business.click();
     await page.locator(".dash-store").waitFor();
@@ -58,6 +64,13 @@ test("Menú de servicios y cambio de tienda con sesiones independientes", async 
     expect(await page.locator("#account").inputValue()).toBe("segunda");
     await page.locator(".dash-slug", { hasText: "/pan-sur" }).waitFor();
     expect(await picker.isVisible()).toBe(false);
+    // Punto 42: en «Sin cuenta» el menú aparta «Mis contratos» (la pantalla pediría
+    // cuenta de todos modos). El selector de cuenta vive en el panel: se abre el
+    // menú, se cambia a «Sin cuenta» (route() lo vuelve a cerrar) y se reabre.
+    await page.click("#menu-toggle");
+    await page.locator("#account").selectOption("");
+    await page.click("#menu-toggle");
+    expect(await page.getByRole("button", { name: "Mis contratos" }).isHidden()).toBe(true);
   } finally {
     await browser.close();
     server.stop(true);
