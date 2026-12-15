@@ -7,4 +7,5 @@ const n = Number(process.argv[3]);
 for (let i = 0; i < n; i++) rl.hit("authFail", "203.0.113.9");
 // Hits that met SQLITE_BUSY were counted locally instead; the parent adds them back to check nothing was lost.
 console.log(rl.fallbacks);
+rl.close();
 db.close();

@@ -63,13 +63,26 @@ export class RateLimiter {
   private sharedHits = 0;
   /** Shared-store failures (SQLITE_BUSY past the short wait) that fell back to this process's own counters. */
   public fallbacks = 0;
-  private db: DB | null;
+  private readonly db: DB | null;
+  private readonly ownsDb: boolean;
+  private closed = false;
   constructor(
     public readonly limits: Limits = DEFAULT_LIMITS,
     private now: () => number = Date.now,
     db: DB | null = null,
   ) {
     this.db = db ? limiterConnection(db) : null;
+    this.ownsDb = this.db !== db;
+  }
+
+  close(): void {
+    if (this.closed) return;
+    if (this.ownsDb) this.db?.close();
+    this.closed = true;
+  }
+
+  private assertOpen(): void {
+    if (this.closed) throw new Error("RateLimiter is closed");
   }
 
   private shared(name: keyof Limits) {
@@ -119,6 +132,7 @@ export class RateLimiter {
 
   /** Count one hit. Returns seconds to wait when over the limit, else 0. */
   hit(name: keyof Limits, key: string): number {
+    this.assertOpen();
     if (this.shared(name)) {
       try {
         return this.sharedHit(name, key);
@@ -134,6 +148,7 @@ export class RateLimiter {
 
   /** Check without counting (used for the auth-failure gate). */
   blocked(name: keyof Limits, key: string): number {
+    this.assertOpen();
     if (this.shared(name)) {
       try {
         return this.sharedBlocked(name, key);

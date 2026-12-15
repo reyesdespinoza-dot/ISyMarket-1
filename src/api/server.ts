@@ -630,7 +630,7 @@ export function createApp(db: DB, opts: AppOptions) {
       console.error("[audit] could not record denied attempt", e);
     }
   };
-  return async function fetch(req: Request, server?: { requestIP?: (r: Request) => { address: string } | null }): Promise<Response> {
+  const fetch = async (req: Request, server?: { requestIP?: (r: Request) => { address: string } | null }): Promise<Response> => {
     const rid = newId("req");
     const clientIp = clientAddress(req, server, opts.trustProxy);
     const res = await inner(req, server);
@@ -661,6 +661,7 @@ export function createApp(db: DB, opts: AppOptions) {
     } catch {}
     return res;
   };
+  return Object.assign(fetch, { close: () => limiter.close() });
 
   async function inner(req: Request, server?: { requestIP?: (r: Request) => { address: string } | null }): Promise<Response> {
     const url = new URL(req.url);

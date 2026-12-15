@@ -13,6 +13,23 @@ const caller = (app: (r: Request) => Promise<Response> | Response) => (path: str
   app(new Request("http://t" + path, { method, headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }, body: body ? JSON.stringify(body) : undefined }));
 
 describe("F12 shared rate limits", () => {
+  test("closing the limiter twice leaves the caller database usable", () => {
+    for (const filename of [":memory:", dbFile()]) {
+      const db = openDb(filename);
+      const limiter = new RateLimiter(DEFAULT_LIMITS, Date.now, db);
+      try {
+        expect(limiter.hit("authFail", "close-test")).toBe(0);
+        limiter.close();
+        limiter.close();
+        expect(() => limiter.hit("authFail", "close-test")).toThrow("RateLimiter is closed");
+        expect(db.query("SELECT 1 AS ok").get()).toEqual({ ok: 1 });
+      } finally {
+        limiter.close();
+        db.close();
+      }
+    }
+  });
+
   test("auth failures spread across two app instances on one database hit one budget", async () => {
     const f = dbFile();
     const limits = { authFail: { max: 4, windowS: 600 } };
