@@ -366,7 +366,7 @@ async function askCurrent() {
   }
   state.phase = "asking";
   render();
-  await say(questionSpeech(q, state.answers), `q-${q.id}`);
+  await sayDalia(questionSpeech(q));
   if (turn !== speakToken || state.screen !== "q" || WIZARD_QUESTIONS[state.qIndex]?.id !== q.id) return;
   // Audio bloqueado o terminado: se habilita el turno de la persona.
   state.phase = "answering";
@@ -378,16 +378,17 @@ async function askCurrent() {
 async function askFollowup(text) {
   const turn = speakToken + 1;
   state.followup = text;
-  if (silent || state.voiceMode === "type") {
+  const spokenQuestion = questionSpeech({ title: text });
+  if (!spokenQuestion || silent || state.voiceMode === "type") {
     state.phase = "answering";
     render();
     focusAnswer();
-    if (!silent) await sayDalia(text);
+    if (!silent && spokenQuestion) await sayDalia(spokenQuestion);
     return;
   }
   state.phase = "asking";
   render();
-  await sayDalia(text);
+  await sayDalia(spokenQuestion);
   if (turn !== speakToken || state.screen !== "q") return;
   state.phase = "answering";
   render();
@@ -713,14 +714,13 @@ function draftFor(q) {
 // ---------- Resumen ----------
 
 function startBuilding() {
+  speakToken++;
   codiaStop();
+  speaking = false;
+  dictation.pause();
   state.screen = "building";
   render();
-  // Sin mensaje ni voz de «Ya casi» aquí: esa frase vive SOLO en la pantalla
-  // creada (CREATED_TEXT); repetirla tras las preguntas sonaba doble.
-  setTimeout(() => {
-    buildProposalScreen();
-  }, 900);
+  void buildProposalScreen();
 }
 
 async function buildProposalScreen() {
@@ -732,15 +732,13 @@ async function buildProposalScreen() {
       if (d && (d.category_id || d.new_label)) state.queueDecision = { categoryId: d.category_id, subcategoryId: d.subcategory_id, new_label: d.new_label };
     } catch {}
   }
+  if (state.screen !== "building") return;
   state.proposal = buildProposal(state.answers, state.resolvedWhat, state.queueDecision);
   state.screen = "proposal";
   state.showChoices = false;
   state.editing = null;
   state.editError = "";
   render();
-  // La voz anuncia la revelación: «Esta es tu página ideal» con la misma
-  // Dalia del recorrido (síntesis del servidor con respaldo del navegador).
-  sayDalia(PROPOSAL_TITLE).catch(() => {});
 }
 
 function pickSuggestion(s) {
@@ -1102,9 +1100,10 @@ function replayQuestion(q) {
     if (state.followup) askFollowup(state.followup);
     else askCurrent();
   } else if (state.followup) {
-    sayDalia(state.followup);
+    const spokenQuestion = questionSpeech({ title: state.followup });
+    if (spokenQuestion) sayDalia(spokenQuestion);
   } else {
-    say(questionSpeech(q, state.answers), `q-${q.id}`);
+    sayDalia(questionSpeech(q));
   }
 }
 
@@ -1357,7 +1356,6 @@ function renderAnswer(q, a) {
         state.qError = "";
         syncConfirm();
         if (q.id === "customers" && state.submode !== "examples" && state.submode !== "desired") syncChoiceButtons(q);
-        // al editar, la siguiente confirmación lee el texto corregido (el eco se genera al confirmar)
       },
       onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); confirmTranscription(); } },
     });
@@ -1863,8 +1861,6 @@ async function boot() {
     state.screen = "q";
     state.qIndex = 0;
   }
-  // Precalienta la pista de la primera pregunta visible.
-  if (state.screen === "q") codiaTrack(`q-${WIZARD_QUESTIONS[state.qIndex]?.id}`).catch(() => {});
   render();
   if (state.screen === "q") {
     const begin = () => { requestInitialMic(); askCurrent(); };

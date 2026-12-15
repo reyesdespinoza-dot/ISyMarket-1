@@ -87,10 +87,8 @@ export const WIZARD_QUESTIONS = [
   },
 ];
 
-// Cierre del asistente: tras las preguntas NO se muestra ni se habla ningún
-// texto de «Ya casi» (se repetía con la pantalla creada); la voz que sí suena
-// aquí es el título de la propuesta (PROPOSAL_TITLE, dicha con sayDalia).
-export const PROPOSAL_TITLE = "Esta es tu página ideal";
+// El resumen es visual: al terminar las preguntas CoDIA deja de hablar.
+export const PROPOSAL_TITLE = "Resumen";
 export const PROPOSAL_NOTE = "Nada se publica solo: queda en borrador y la retocamos juntos cuando quieras.";
 export const CREATE_CTA = "Crear mi página";
 export const CREATE_ACCOUNT_CTA = "Crear mi cuenta";
@@ -772,22 +770,9 @@ export function validateQuestion(q, answers, resolvedWhat, showChoices) {
 /** Guion hablado de la pregunta fija: lo que CoDIA dice en voz alta.
  * La ayuda visible (`q.help`) no se dicta ya: se lee en pantalla mientras
  * CoDIA pregunta; el botón «volver a escuchar» repite este guion. */
-export function questionSpeech(q, answers) {
-  // Bienvenida fluida: la pregunta, sin dictar la ayuda que ya está en pantalla.
-  if (q.id === "what") return "Cuéntame, ¿qué producto o servicio ofreces?";
-  // Pagos: las mismas cinco opciones, en forma conversacional (sin «formas reales»).
-  if (q.id === "payments") {
-    return "¿Cómo te pagan hoy? ¿En efectivo, por transferencia, con CoDi o con terminal? También puedes decir ninguna de las anteriores.";
-  }
-  const say = [q.title];
-  if (q.id === "slogan") say.push("Si no tiene, no te apures: lo inventamos juntos o lo dejamos para después.");
-  if (q.id === "name") say.push("Si todavía no tiene nombre, te ayudo a bautizarlo.");
-  if (q.id === "zone") say.push("Dímelo con sus cinco dígitos; si no lo sabes, te ayudo.");
-  if (q.id === "customers") say.push("Por ejemplo, vecinos, familias u otros negocios. Dímelo con tus palabras o elige una opción.");
-  if (q.id === "goals") say.push(`Puedes elegir varias: ${q.options.map((o) => o.label).join(", ")}.`);
-  return say.filter(Boolean).join(" ");
+export function questionSpeech(q) {
+  return String(q?.title ?? "").match(/¿[^?]+\?/u)?.[0] || "";
 }
-
 // ---------- Alta idempotente (B1) ----------
 //
 // Un alta puede cortarse a la mitad (timeout, red del celular). El reintento NO debe crear una

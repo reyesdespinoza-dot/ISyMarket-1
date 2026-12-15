@@ -247,6 +247,7 @@ export async function codiaTtsTrack(text) {
   try {
     const res = await fetch("/v1/codia/tts", {
       method: "POST",
+      signal: AbortSignal.timeout(2800),
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text: t }),
     });

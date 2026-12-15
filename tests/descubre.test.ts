@@ -112,20 +112,11 @@ describe("recorrido de CoDIA (7 preguntas)", () => {
 
   test("CoDIA lee cada pregunta igual que la muestra (voz = pantalla)", () => {
     // El guion hablado y la pantalla dicen la misma pregunta: se comparan las
-    // palabras (minúsculas, sin puntuación) porque la voz articula con comas
-    // donde la pantalla usa ¡! o mayúsculas (p. ej. la bienvenida de q-what).
-    const words = (t: string) => String(t).toLowerCase().replace(/[¡!¿?.,;:]/g, " ").replace(/\s+/g, " ").trim();
     for (const q of WIZARD_QUESTIONS) {
-      expect(words(questionSpeech(q)).startsWith(words(q.title))).toBe(true);
+      expect(questionSpeech(q)).toBe(q.title.slice(q.title.indexOf("¿"), q.title.indexOf("?") + 1));
     }
-    // La de pagos nombra las cinco opciones, incluida la nueva.
-    const pay = questionSpeech(WIZARD_QUESTIONS.find((q) => q.id === "payments")!);
-    const flat = pay.toLowerCase();
-    expect(flat).toContain("efectivo");
-    expect(flat).toContain("transferencia");
-    expect(flat).toContain("codi");
-    expect(flat).toContain("terminal");
-    expect(flat).toContain("ninguna de las anteriores");
+    expect(questionSpeech({ title: "Elige un estado." })).toBe("");
+    expect(questionSpeech({ title: "¿Cómo te pagan hoy? Puedes elegir efectivo." })).toBe("¿Cómo te pagan hoy?");
   });
 
   test(" migración: un qIndex antiguo de 6 (pregunta retirada) retoma la última válida", () => {
