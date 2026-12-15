@@ -1057,9 +1057,43 @@ function explainChip(label, text) {
     h("p", {}, text));
 }
 
+/** Punto 41: hasta `limit` productos de tiendas publicadas DIFERENTES para el bloque
+ *  «Lo que busca la comunidad» cuando no hay encargos abiertos. Un producto por
+ *  tienda (el primero que no sea servicio); la tienda sin catálogo se salta.
+ *  Nada se inventa: con menos tiendas hay menos tarjetas, y sin directorio público
+ *  la vitrina queda vacía y no se muestra. */
+async function showcaseProducts(limit = 5) {
+  let directory;
+  try { directory = await api("GET", "/v1/public/stores"); } catch { return []; }
+  if (!Array.isArray(directory)) return [];
+  const picks = [];
+  // Recorrido acotado (como mucho el doble del objetivo): pedestal corto, no rascar
+  // TODO el directorio por una vitrina de portada.
+  for (const store of directory.slice(0, limit * 2)) {
+    if (picks.length >= limit) break;
+    if (!store || typeof store !== "object" || typeof store.slug !== "string" || !store.slug) continue;
+    try {
+      const catalog = await api("GET", `/v1/public/stores/${encodeURIComponent(store.slug)}`);
+      const product = (Array.isArray(catalog?.products) ? catalog.products : [])
+        .find((p) => p && typeof p === "object" && typeof p.name === "string" && !!p.name.trim() && p.kind !== "SERVICE");
+      if (product) picks.push({
+        name: product.name.trim(),
+        category: typeof product.category === "string" ? product.category : "",
+        price_cents: Number(product.price_cents) || 0,
+        store: (typeof catalog.name === "string" && catalog.name) || (typeof store.name === "string" && store.name) || store.slug,
+        order_url: typeof store.order_url === "string" ? store.order_url : "",
+      });
+    } catch { /* catálogo no disponible ahora: esa tienda no aporta tarjeta esta vez */ }
+  }
+  return picks;
+}
+
 async function market() {
   const version = routeVersion;
   const [tasks, services] = await Promise.all([api("GET", "/v1/tasks"), api("GET", "/v1/services")]);
+  // Punto 41: sin encargos abiertos, el bloque exhibe productos de tiendas distintas
+  // en lugar del botón «Publicar lo que busco» que solía estar ahí.
+  const showcase = tasks.length ? [] : await showcaseProducts();
   if (version !== routeVersion) return;
   // Portada del hackatón (Entrega A, 10.12.2026): móvil primero, fondo petróleo mate, sin confeti.
   // Logos oficiales de Pey/CoDi (docs.pey.mx/brand-assets) con ayuda independiente por marca.
@@ -1138,7 +1172,17 @@ async function market() {
         t.condition ? h("span", { class: "chip", title: "Condición que acepta quien busca" }, BUSCO_CONDITION_SHORT[t.condition] || t.condition) : null,
         t.has_photo ? h("span", { class: "chip", title: "Con foto de referencia" }, "Con foto") : null), h("h3", {}, t.title),
       h("div", { class: "foot" }, h("span", { class: "price" }, fmtMoney(t.budget_cents)), h("span", { class: "meta" }, "vence ", new Date(t.deadline).toLocaleDateString("es-MX", { day: "numeric", month: "short" }), " · @", t.buyer_handle)))))
-      : h("div", { class: "empty" }, h("b", {}, "Aún no hay encargos abiertos"), h("span", {}, "Publica el primero para recibir ofertas."), h("button", { class: "primary", onclick: () => route("publish") }, "Publicar lo que busco")),
+      : h("div", { class: "empty" }, h("b", {}, "Aún no hay encargos abiertos"), h("span", {}, showcase.length ? "Mientras tanto, esto ofrecen las tiendas de la comunidad." : "Publica el primero para recibir ofertas.")),
+    // Punto 41: en lugar del botón «Publicar lo que busco», hasta 5 productos de
+    // tiendas distintas (uno por tienda); cada tarjeta lleva a la página de su tienda.
+    !tasks.length && showcase.length ? h("div", { class: "grid" }, showcase.flatMap((p) => {
+      const href = internalDestination(p.order_url);
+      if (!href) return [];
+      return [h("a", { class: "card click tcard", href },
+        p.category ? h("div", { class: "row" }, h("span", { class: "chip" }, p.category)) : null,
+        h("h3", {}, p.name),
+        h("div", { class: "foot" }, h("span", { class: "price" }, p.price_cents ? fmtMoney(p.price_cents) : ""), h("span", { class: "meta" }, p.store)))];
+    })) : null,
     services.length ? h("h3", { class: "im-sub-h" }, "Servicios") : null,
     services.length ? h("div", { class: "grid" }, services.map((s) => h("div", { class: "card tcard" },
       h("div", { class: "row" }, kind(s.provider_kind), h("span", { class: "meta" }, s.provider_name)), h("h3", {}, s.title),
