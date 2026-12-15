@@ -261,6 +261,10 @@ describe("clasificación por giro: sólo en el resumen", () => {
     const exacta = classifyGiro("abarrotes");
     expect(exacta?.exact).toBe(true);
     expect(exacta?.category.id).toBe("abarrotes");
+    const propuesta = buildProposal({ ...tacosA, what: "vendo tacos" });
+    expect(propuesta.ideas?.template).toBe("Fuego & Mesa");
+    expect(propuesta.ideas?.products).toContain("Orden de tacos");
+    expect(propuesta.draft.products).toEqual([]);
     const cercana = classifyGiro("vendo tacos al pastor");
     expect(cercana?.category.id).toBe("comida");
     expect(cercana?.subcategory?.id).toBe("antojitos");

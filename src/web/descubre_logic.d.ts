@@ -106,6 +106,7 @@ export interface Proposal {
   category: Category | null;
   subcategory: Subcategory | null;
   suggestion: { categoryId: string; subcategoryId: string | null; label: string; exact: boolean } | null;
+  ideas: { template: string; products: string[] } | null;
 }
 
 export declare const WIZARD_ENTRY: WizardEntry;

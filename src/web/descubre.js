@@ -1574,6 +1574,10 @@ function renderProposal() {
           suggestionChips(allCategoryChoices(), pickSuggestion),
         )
       : null,
+    !review && p.ideas ? h("details", { class: "dz-plan-note" },
+      h("summary", {}, "Ideas para tu tienda"),
+      h("p", {}, "Plantilla sugerida: ", p.ideas.template),
+      h("p", {}, "Ejemplos para tu catálogo: ", p.ideas.products.join(", "))) : null,
     !review ? h("p", { class: "dz-plan-note" }, PROPOSAL_NOTE) : null,
     !review ? renderContactBlock() : null,
     h("div", { class: "dz-plan-ctas" },

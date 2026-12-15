@@ -438,6 +438,13 @@ export function classifyGiro(text) {
   return { exact: false, category: best.category, subcategory: best.subcategory };
 }
 
+// Referencias sugeridas para el resumen. Se muestran sin aplicarlas a la tienda.
+const STORE_IDEAS = {
+  antojitos: { template: "Fuego & Mesa", products: ["Orden de tacos", "Quesadillas", "Agua fresca"] },
+  cafe: { template: "Bruma / Café", products: ["Café de la casa", "Pan dulce", "Bebida fría"] },
+  despensa: { template: "La Esquina", products: ["Arroz", "Frijol", "Aceite"] },
+};
+
 /** Etiqueta legible de una clasificación: «Papelería, arte y regalos · Arte y manualidades». */
 export function classificationLabel(resolved) {
   if (!resolved?.category) return "";
@@ -639,6 +646,7 @@ export function buildProposal(answers, override = null, queueDecision = null) {
   };
 
   const payments = labelsOf("payments", answers?.payments);
+  const ideas = STORE_IDEAS[resolved?.subcategory?.id] || STORE_IDEAS[resolved?.category?.id] || null;
   const suggestion = resolved ? { categoryId: resolved.category.id, subcategoryId: resolved.subcategory?.id ?? null, label: classificationLabel(resolved), exact: Boolean(resolved.exact) } : null;
   const summary = [
     { k: "Tu página se llama", v: name },
@@ -664,7 +672,7 @@ export function buildProposal(answers, override = null, queueDecision = null) {
       payoutNote: PAYOUT_PENDING_NOTE,
     },
   ];
-  return { draft, summary, category: resolved?.category || null, subcategory: resolved?.subcategory || null, suggestion };
+  return { draft, summary, category: resolved?.category || null, subcategory: resolved?.subcategory || null, suggestion, ideas };
 }
 
 // ---------- Migración de borradores antiguos ----------
