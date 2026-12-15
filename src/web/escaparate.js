@@ -101,6 +101,37 @@ export function paperPrint(theme, subject="", choice="") {
   return `<svg class="local-print" aria-hidden="true" focusable="false" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg">${plates[key]}</svg>`;
 }
 
+// Tarjetas del selector de estilos. Comparten la fachada del mercado; las
+// variantes no cambian las ilustraciones de las tiendas ya guardadas.
+const STYLE_SHOP_PALETTES = {
+  "editorial-luxury": {
+    "#ffb99d": "#efb780", "#ffdf80": "#ffe1a4", "#146357": "#855342",
+    "#0c413e": "#5b3630", "#fff1cf": "#ffedc7", "#164b54": "#326760",
+    "#78cabb": "#9dd1b4", "#102e3c": "#204641", "#f4c33c": "#c9893f",
+    "#f45b38": "#b8573a", "#e34b32": "#ad5339", "#fff5dd": "#ffe1aa",
+    "#fe7252": "#ef8256", "#ffd565": "#ebba63", "#6cb9a8": "#8fbb87",
+    "#ff94af": "#eeb694", "#ff7564": "#e58c52",
+  },
+  "technical-dark": {
+    "#ffb99d": "#282b4b", "#ffdf80": "#eac275", "#146357": "#184649",
+    "#0c413e": "#102b34", "#fff1cf": "#d7d9cb", "#164b54": "#173c4e",
+    "#78cabb": "#64b6a7", "#102e3c": "#1c2542", "#f4c33c": "#f8c567",
+    "#f45b38": "#efa25d", "#e34b32": "#225685", "#fff5dd": "#f4e6bf",
+    "#fe7252": "#f88066", "#ffd565": "#ffcb65", "#6cb9a8": "#72bdad",
+    "#ff94af": "#e298ac", "#ff7564": "#dc7c91",
+  },
+};
+
+export function styleStorefrontPrint(style) {
+  const palette = Object.hasOwn(STYLE_SHOP_PALETTES, style) ? STYLE_SHOP_PALETTES[style] : null;
+  if (!palette) return paperPrint("clean-commerce", "", "shop");
+  const facade = plates.shop.replace(/#[0-9a-f]{6}/g, (color) => palette[color] ?? color);
+  // Azulejos en la parte baja del mostrador.
+  const tile = style === "technical-dark" ? "#225685" : "#326760";
+  const tiles = repeat(8, (i) => `<path d="M${151 + i * 23} 364l6-6 6 6-6 6Z" fill="${tile}"/>`);
+  return `<svg class="local-print" aria-hidden="true" focusable="false" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg">${facade}${tiles}</svg>`;
+}
+
 // Shared by the Modo Fácil iframe and the server-side Studio compiler.
 export function storefrontCss(theme) {
   const dark = theme === "technical-dark" || theme === "dark";

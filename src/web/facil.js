@@ -1,4 +1,4 @@
-import { COVER_ART, MARKET_COVER_ART, marketCoverUrl, paperPrint } from "./escaparate.js";
+import { COVER_ART, MARKET_COVER_ART, marketCoverUrl, styleStorefrontPrint } from "./escaparate.js";
 // CoDIA en las fotos del perfil: la misma IA de las fotos de producto
 // (la red la dispara el clic del comerciante; el canvas nunca llama a IA).
 import { assistProductPhoto, applyAssistMaskToCanvas, previewDataUrl } from "./product_photo_assist.js";
@@ -2269,9 +2269,8 @@ function renderStep2() {
               renderAll();
             },
           },
-            h("img", { class: "style-print", alt: "", src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(paperPrint(st.id)) }),
+            h("img", { class: "style-print", alt: "", src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(styleStorefrontPrint(st.id)) }),
             h("strong", {}, st.label),
-            h("span", {}, st.desc),
           ),
         ),
       ),

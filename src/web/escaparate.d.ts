@@ -2,6 +2,7 @@ type MarketCover = "mercado-local" | "mercado-futurista" | "mercado-moderna" | "
 export const MARKET_COVER_ART: Readonly<Record<MarketCover, string>>;
 export const COVER_ART: Readonly<Record<MarketCover | "shop" | "coffee" | "garden" | "tacos" | "orbit", string>>;
 export function marketCoverUrl(choice: string): string;
+export function styleStorefrontPrint(style: string): string;
 export function printKey(theme: string, subject?: string): string;
 export function paperPrint(theme: string, subject?: string, choice?: string): string;
 export function storefrontCss(theme: string): string;
