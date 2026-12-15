@@ -291,27 +291,148 @@ function startSiteNotifier(siteId, bellHost) {
 function stopSiteNotifier() { notify.siteId = null; notify.bell = null; notify.open = false; document.title = notify.baseTitle; }
 
 // ---------- accounts ----------
-/** Punto 45: «Mi cuenta» reúne registro, compras y vender; «Mis contratos» vive dentro
- *  del panel, no en el menú principal, así que ya no hay nada que ocultar por sesión. */
-function renderAccounts() {
-  const sel = $("#account"); fill(sel);
-  const accs = store.accounts;
-  sel.append(h("option", { value: "", selected: !accs[store.current] }, "Sin cuenta"));
-  const labels = accountLabels();
-  for (const handle of Object.keys(accs)) sel.append(h("option", { value: handle, selected: handle === store.current }, labels[handle]));
+// ---------- Punto 46: header estilo mercado (ubicación, búsqueda, ingresar) ----------
+const LOC_KEY = "ism.location.cp";
+function randomCP() {
+  // CP mexicano de 5 dígitos (rango realista); se genera una vez y se guarda.
+  return String(10000 + Math.floor(Math.random() * 90000));
 }
-$("#account").addEventListener("change", (e) => { store.current = e.target.value; route(); });
-/** Punto 44: alta de un toque, sin formulario ni contraseña. Un solo «Continuar» crea la
- *  cuenta al instante con un nombre provisional (comprador_xxxx) generado aquí; si alguien
- *  ya lo tiene, se reintenta con otro. Se marca su origen («demo») al crear — nunca se
- *  infiere por nombre. El selector de cuentas se queda separado: aquí sólo se crea, allá
- *  sólo se elige. Devuelve true si la cuenta quedó creada y false si se canceló; con
- *  {stay: true} no se re-enruta al terminar, para que la pantalla que llamó (Busco) conserve
- *  el formulario y lo ya escrito. Móvil y accesible: «Cancelar» y Esc devuelven el foco al
- *  botón que abrió. */
+function getCP() {
+  try {
+    const v = (localStorage.getItem(LOC_KEY) || "").trim();
+    if (/^\d{5}$/.test(v)) return v;
+  } catch {}
+  const cp = randomCP();
+  try { localStorage.setItem(LOC_KEY, cp); } catch {}
+  return cp;
+}
+function setCP(cp) {
+  const v = String(cp || "").trim();
+  if (/^\d{5}$/.test(v)) { try { localStorage.setItem(LOC_KEY, v); } catch {} }
+  paintLocation();
+}
+function paintLocation() {
+  const el = $("#location-cp");
+  if (el) el.textContent = "CP " + getCP();
+}
+function wireLocation() {
+  paintLocation();
+  $("#location-btn")?.addEventListener("click", () => {
+    if (!("geolocation" in navigator)) { toast("Tu navegador no permite compartir ubicación.", "error"); return; }
+    navigator.geolocation.getCurrentPosition(
+      () => { toast("Ubicación activada (CP de referencia: " + getCP() + ")"); paintLocation(); },
+      () => { toast("No se pudo obtener tu ubicación. Puedes seguir con el CP de referencia.", "error"); },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
+    );
+  });
+}
+
+// ---------- Búsqueda (header) ----------
+let searchIndex = { PRODUCT: [], SERVICE: [] }; // categorías reales publicadas
+async function refreshSearchCategories() {
+  try {
+    const stores = await api("GET", "/v1/public/stores");
+    const cats = { PRODUCT: new Set(), SERVICE: new Set() };
+    for (const s of (Array.isArray(stores) ? stores : [])) {
+      for (const c of storeKindCategories(s, "PRODUCT")) cats.PRODUCT.add(c);
+      for (const c of storeKindCategories(s, "SERVICE")) cats.SERVICE.add(c);
+    }
+    searchIndex = { PRODUCT: [...cats.PRODUCT].sort((a,b)=>a.localeCompare(b,"es")), SERVICE: [...cats.SERVICE].sort((a,b)=>a.localeCompare(b,"es")) };
+  } catch { /* silencio: el select queda con "Todas las categorías" */ }
+  paintSearchCategories();
+}
+function paintSearchCategories() {
+  const pg = $("#search-cat-products");
+  const sg = $("#search-cat-services");
+  if (pg) fill(pg, ...searchIndex.PRODUCT.map(c => h("option", { value: "PRODUCT::" + c }, c)));
+  if (sg) fill(sg, ...searchIndex.SERVICE.map(c => h("option", { value: "SERVICE::" + c }, c)));
+}
+function wireSearchBar() {
+  const form = $("#search-form");
+  const q = $("#search-q");
+  const cat = $("#search-cat");
+  const mic = $("#search-dictate");
+  if (!form) return;
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const term = String(q?.value || "").trim();
+    const val = String(cat?.value || "");
+    const [kind, ...rest] = val ? val.split("::") : [null];
+    const category = rest.join("::") || null;
+    browseKind = (kind === "PRODUCT" || kind === "SERVICE") ? kind : null;
+    browseCategory = category;
+    browseQuery = term;
+    saveBrowse();
+    route("stores");
+  });
+  // Dictado (Web Speech API) — opcional, solo si el navegador lo soporta.
+  mic?.addEventListener("click", () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast("Tu navegador no soporta dictado. Puedes escribir tu búsqueda.", "error"); return; }
+    const rec = new SR();
+    rec.lang = "es-MX";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    mic.classList.add("on");
+    rec.onresult = (ev) => { const t = ev.results?.[0]?.[0]?.transcript || ""; if (q) { q.value = t; q.focus(); } };
+    rec.onerror = () => { mic.classList.remove("on"); toast("No se pudo escuchar. Intenta de nuevo."); };
+    rec.onend = () => mic.classList.remove("on");
+    try { rec.start(); } catch { mic.classList.remove("on"); }
+  });
+  // Cargar categorías reales (no bloquea el arranque).
+  refreshSearchCategories();
+}
+
+function hasActiveStore() {
+  const meta = accountMeta()[store.current] || {};
+  return Boolean(meta.siteId && meta.siteName && !meta.expired);
+}
+function shortUserLabel() {
+  const handle = store.current || "";
+  if (!handle) return "Ingresar";
+  const base = handle.replace(/^@/, "");
+  return base.length > 8 ? base.slice(0, 8) : base;
+}
+
+/** Refresca la entrada de cuenta y las opciones del menú según sesión/tienda. */
+function renderAccounts() {
+  const sel = $("#account");
+  if (sel) { // compat: si existiera el selector viejo
+    fill(sel);
+    const accs = store.accounts;
+    sel.append(h("option", { value: "", selected: !accs[store.current] }, "Sin cuenta"));
+    const labels = accountLabels();
+    for (const handle of Object.keys(accs)) sel.append(h("option", { value: handle, selected: handle === store.current }, labels[handle]));
+  }
+  const entry = $("#account-entry");
+  const logged = !!token();
+  if (entry) {
+    entry.textContent = logged ? shortUserLabel() : "Ingresar";
+    entry.classList.toggle("logged", logged);
+    entry.setAttribute("aria-label", logged ? ("Cuenta " + (store.current || "")) : "Ingresar");
+    entry.title = logged ? ("@" + store.current) : "Ingresar o crear tu cuenta";
+  }
+  const activeStore = logged && hasActiveStore();
+  const businessLabel = activeStore ? "Mi tienda" : "Quiero vender";
+  // Sin tienda activa, la entrada lleva al panel de alternativas («Quiero vender»);
+  // con tienda activa, directo al panel de esa tienda («Mi tienda»).
+  const nb = $("#nav-business"); if (nb) { nb.textContent = businessLabel; nb.dataset.view = activeStore ? "business" : "sell"; }
+  const tb = $("#tabbar-business"); if (tb) {
+    const span = tb.querySelector("span:last-child");
+    if (span) span.textContent = activeStore ? "Mi tienda" : "Vender";
+    tb.dataset.view = activeStore ? "business" : "sell";
+  }
+  // Estudio CoDIA IA visible sólo para usuarios con tienda activa (logueados).
+  const showStudio = activeStore;
+  const ns = $("#nav-studio"); if (ns) ns.toggleAttribute("hidden", !showStudio);
+  const ws = $("#who-studio"); if (ws) ws.toggleAttribute("hidden", !showStudio);
+}
+const _legacyAccount = $("#account");
+if (_legacyAccount) _legacyAccount.addEventListener("change", (e) => { store.current = e.target.value; route(); });
+/** Punto 44: alta de un toque (nombre provisional). Se conserva para flujos internos. */
 async function createDemoAccount() {
   let lastErr;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     const handle = "comprador_" + Math.random().toString(36).slice(2, 6);
     try { return await api("POST", "/v1/users", { handle }); }
     catch (err) {
@@ -351,6 +472,71 @@ function demoSignupDialog(opener, opts) {
   });
 }
 
+/** Punto 46: "Ingresar" — crear cuenta con nombre de usuario irrepetible y clave (dos veces).
+ *  Demo: la clave se guarda solo en este navegador (no hay auth por contraseña en el backend).
+ *  Si ya hay cuentas guardadas, permite entrar a una de ellas. */
+function loginDialog(opener) {
+  $(".demo-signup")?.remove();
+  const handleIn = h("input", { name: "handle", required: true, minlength: "3", maxlength: "24", autocomplete: "username", placeholder: "ej. maria_2026" });
+  const passIn = h("input", { name: "pass", type: "password", required: true, minlength: "4", autocomplete: "new-password", placeholder: "Escribe una clave" });
+  const pass2In = h("input", { name: "pass2", type: "password", required: true, minlength: "4", autocomplete: "new-password", placeholder: "Repite la clave" });
+  const msg = h("p", { class: "meta login-msg", style: "margin:0;color:#b44" });
+  const saved = Object.keys(store.accounts || {});
+  const pick = saved.length ? h("label", {}, "O entra a una cuenta guardada",
+    h("select", { id: "login-pick" }, h("option", { value: "" }, "Elegir cuenta guardada…"), ...saved.map(hd => h("option", { value: hd }, "@" + hd)))) : null;
+  const cancel = h("button", { type: "button", class: "ghost" }, "Cancelar");
+  const form = h("form", { class: "stack", style: "gap:10px" },
+    h("p", { class: "meta", style: "margin:0" }, "Crea tu usuario (irrepetible) y una clave. Escríbela dos veces para no olvidarla."),
+    h("label", {}, "Nombre de usuario", handleIn),
+    h("label", {}, "Clave", passIn),
+    h("label", {}, "Repite la clave", pass2In),
+    pick,
+    msg,
+    h("div", { class: "actions" }, cancel, h("button", { type: "submit", class: "primary" }, "Ingresar")));
+  const d = h("dialog", { class: "confirm demo-signup", "aria-labelledby": "login-t" },
+    h("h3", { id: "login-t" }, "Ingresar"), form);
+  const close = () => { d.close(); d.remove(); if (opener instanceof HTMLElement) opener.focus(); };
+  cancel.addEventListener("click", close);
+  d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  pick?.querySelector("select")?.addEventListener("change", (e) => {
+    const hd = e.target.value;
+    if (!hd) return;
+    store.current = hd;
+    renderAccounts();
+    toast("Bienvenido @" + hd);
+    close();
+    route("stores");
+  });
+  form.addEventListener("submit", run(async (e) => {
+    e.preventDefault();
+    msg.textContent = "";
+    const handle = String(handleIn.value || "").trim().toLowerCase();
+    const pass = String(passIn.value || "");
+    const pass2 = String(pass2In.value || "");
+    if (!/^[a-z0-9_]{3,24}$/.test(handle)) { msg.textContent = "Usa 3-24 caracteres: letras, números o _"; return; }
+    if (pass.length < 4) { msg.textContent = "La clave debe tener al menos 4 caracteres."; return; }
+    if (pass !== pass2) { msg.textContent = "Las claves no coinciden."; return; }
+    let r;
+    try { r = await api("POST", "/v1/users", { handle }); }
+    catch (err) {
+      if (err.status === 409 || /already taken/i.test(err.message || "")) { msg.textContent = "Ese nombre de usuario ya existe. Elige otro."; return; }
+      throw err;
+    }
+    store.accounts = { ...store.accounts, [r.user.handle]: { token: r.token, id: r.user.id } };
+    const meta = accountMeta();
+    meta[r.user.handle] = { ...(meta[r.user.handle] || {}), demo: true };
+    saveAccountMeta(meta);
+    store.current = r.user.handle;
+    renderAccounts();
+    toast("Cuenta @" + r.user.handle + " lista");
+    close();
+    route("stores");
+  }));
+  document.body.append(d);
+  d.showModal();
+  handleIn.focus();
+}
+
 // ---------- routing ----------
 // Encabezado compacto: en móvil sólo logo y «Menú»; las rutas y la cuenta viven en el panel.
 function setMenu(open) {
@@ -367,8 +553,13 @@ function wireMenu() {
   toggle.addEventListener("click", () => setMenu(header.dataset.menu !== "open"));
   $("#privacy-prefs")?.addEventListener("click", () => { setMenu(false); openLegal("cookies"); });
   document.querySelectorAll("#app-menu a").forEach((a) => a.addEventListener("click", () => setMenu(false)));
+  // El logo siempre lleva al inicio (menú principal).
+  $("#brand-home")?.addEventListener("click", (e) => { e.preventDefault(); setMenu(false); route("market"); });
   // §10: barra inferior móvil — mismas secciones del menú, en un toque (sólo se ve ≤760px).
   document.querySelectorAll("#tabbar button[data-view]").forEach((b) => b.addEventListener("click", () => route(b.dataset.view)));
+  // Botón "Ingresar" / nombre de usuario.
+  $("#account-entry")?.addEventListener("click", (e) => { setMenu(false); if (token()) route("account"); else loginDialog(e.currentTarget); });
+  wireSearchBar();
   document.querySelectorAll('#app-menu a[href="#descargar"]').forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault();
     setMenu(false);
@@ -384,6 +575,7 @@ function wireMenu() {
   });
 }
 wireMenu();
+wireLocation();
 
 let current = "market";
 let businessBack = "market";
@@ -411,14 +603,14 @@ async function route(name = current, arg, opts) {
   if (name === "stores" && current !== "stores") loadBrowse();
   if (name === "business" && current !== "business" && current !== "site") businessBack = current === "stores" ? "stores" : "market";
   current = name;
-  const top = { task: "market", stores: "market", contracts: "account", contract: "account", site: "business" }[name] || name;
+  const top = { task: "market", stores: "market", contracts: "account", contract: "account", site: "business", sell: "business" }[name] || name;
   document.querySelectorAll("nav.main button").forEach((b) => { const on = b.dataset.view === top; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   revealActiveNav();
   try {
-    await ({ market, stores: browseStores, publish, contracts, provider, task, contract, business, site, brand, account: accountPanel })[name](arg, opts);
+    await ({ market, stores: browseStores, publish, contracts, provider, task, contract, business, site, brand, account: accountPanel, sell: sellPanel })[name](arg, opts);
     if (version !== routeVersion) return;
     if (name === "business") view.firstElementChild?.prepend(sectionNavigation(businessBack));
-    const titles = { market: "Inicio", stores: "Comprar", publish: "Busco", contracts: "Mis contratos", provider: "Ser proveedor", task: "Encargo", contract: "Contrato", business: "Mi negocio", site: "Sitio", brand: arg === "codi" ? "CoDi" : arg === "pey-codi" ? "Pey + CoDi" : "Pey", account: "Mi cuenta" };
+    const titles = { market: "Inicio", stores: "Comprar", publish: "Busco", contracts: "Mis contratos", provider: "Ser proveedor", task: "Encargo", contract: "Contrato", business: "Mi tienda", site: "Sitio", brand: arg === "codi" ? "CoDi" : arg === "pey-codi" ? "Pey + CoDi" : "Pey", account: "Mi cuenta", sell: "Quiero vender" };
     document.title = (titles[name] || "ISyMarket") + " — ISyMarket";
     if (!opts?.initial) view.focus({ preventScroll: true });
   } catch (err) {
@@ -552,6 +744,8 @@ function browseNavigation() {
 
 async function browseStores() {
   const version = routeVersion;
+  // Punto 46: sin cuenta se es visitante — «Comprar» se puede recorrer igual;
+  // la cuenta sólo se pide al publicar, comprar o abrir el panel de cuenta.
   const { stores, fromSavedAccounts } = await loadStoreDirectory();
   if (version !== routeVersion) return;
   // Paso 1: elegir el tipo (Producto/Servicio). Sin tipo elegido todavía no se lista nada.
@@ -637,19 +831,34 @@ const needAccount = (title, lead) => page(
     h("button", { class: "primary", onclick: (e) => demoSignupDialog(e.currentTarget) }, "Crear tu cuenta")));
 const goKey = (fn) => (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
 
-// ---------- Punto 45: panel «Mi cuenta» (registro + comprador + vender) ----------
-// Como «Tu cuenta» de Amazon o «Mi cuenta» de Mercado Libre: un solo lugar donde el
-// visitante se registra (alta de un toque, punto 44), vive su lado de comprador
-// («Mis contratos», «Busco») y, si quiere vender, crea su tienda con CoDIA en /descubre.
-// Sin cuenta no es callejón: la misma pantalla invita a registrarse.
+// ---------- Punto 45/46: panel de cuenta ----------
 function accountJoin() {
+  // Sin cuenta: invitar a ingresar (crear usuario + clave, dos veces).
   return page(
-    h("div", { class: "page-head" }, h("h1", {}, "Mi cuenta"),
-      h("p", {}, "Únete con un toque: sin formulario y sin contraseña.")),
-    h("div", { class: "empty" }, icon("lock", "lg"), h("b", {}, "Aún no tienes cuenta"),
+    h("div", { class: "page-head" }, h("h1", {}, "Ingresar"),
+      h("p", {}, "Crea tu usuario y una clave para guardar tu cuenta en este navegador.")),
+    h("div", { class: "empty" }, icon("lock", "lg"), h("b", {}, "Aún no has ingresado"),
       h("span", {}, "Con tu cuenta publicas lo que buscas, guardas tus contratos y puedes crear tu tienda en línea."),
-      h("button", { class: "primary", onclick: (e) => demoSignupDialog(e.currentTarget) }, "Crear tu cuenta"),
-      h("button", { class: "ghost", onclick: () => route("publish") }, "Publicar lo que busco")));
+      h("button", { class: "primary", onclick: (e) => loginDialog(e.currentTarget) }, "Ingresar"),
+      h("button", { class: "ghost", onclick: () => route("stores") }, "Ver tiendas")));
+}
+function sellPanel() {
+  // Tres alternativas para vender (punto 46).
+  const rowBody = (iconName, title, sub) => [
+    h("span", { class: "account-row-icon", "aria-hidden": "true" }, icon(iconName)),
+    h("span", { class: "account-row-copy" }, h("strong", {}, title), sub ? h("span", {}, sub) : null),
+    icon("arrow", "sm")];
+  return page(
+    h("div", { class: "page-head" }, h("h1", {}, "Quiero vender"),
+      h("p", {}, "Elige cómo crear tu tienda. Necesitas una cuenta para guardarla.")),
+    h("div", { class: "account-rows" },
+      h("a", { class: "account-row is-create", href: "/descubre" },
+        ...rowBody("bot", "Crea tu tienda en línea", "Cuéntale a CoDIA qué vendes")),
+      h("a", { class: "account-row", href: "/studio" },
+        ...rowBody("store", "Estudio CoDIA IA", "Requiere una API key")),
+      h("a", { class: "account-row", href: "/facil" },
+        ...rowBody("pen", "Modo Fácil", "Arma tu tienda paso a paso, sin API key"))),
+    !token() ? h("p", { class: "meta", style: "margin-top:16px" }, "¿Aún no tienes cuenta? ", h("button", { class: "ghost", style: "padding:0 4px;min-height:auto", onclick: (e) => loginDialog(e.currentTarget) }, "Ingresa aquí"), ".") : null);
 }
 function accountPanel() {
   if (!token()) return accountJoin();
@@ -657,37 +866,39 @@ function accountPanel() {
   const label = accountLabels()[handle] || "@" + handle;
   const meta = accountMeta()[handle] || {};
   const hasStore = Boolean(meta.siteId && meta.siteName && !meta.expired);
-  // Misma fila táctil que la portada (icono + título + subtítulo + flecha), con las
-  // variables del tema.
   const rowBody = (iconName, title, sub) => [
     h("span", { class: "account-row-icon", "aria-hidden": "true" }, icon(iconName)),
     h("span", { class: "account-row-copy" }, h("strong", {}, title), sub ? h("span", {}, sub) : null),
     icon("arrow", "sm")];
   const row = (iconName, title, sub, onclick) =>
     h("button", { type: "button", class: "account-row", onclick }, ...rowBody(iconName, title, sub));
-  // Cambiar de cuenta sin pasar por el header: este selector manda igual que el de arriba.
-  const switchSel = h("select", { id: "account-switch", "aria-label": "Cambiar de cuenta" }); fill(switchSel);
-  const labels = accountLabels();
-  switchSel.append(h("option", { value: "", selected: !store.accounts[store.current] }, "Sin cuenta"));
-  for (const hd of Object.keys(store.accounts)) switchSel.append(h("option", { value: hd, selected: hd === store.current }, labels[hd]));
-  switchSel.addEventListener("change", (e) => { store.current = e.target.value; renderAccounts(); route(); });
+  // Cuentas guardadas (sin opción "Sin cuenta").
+  const accounts = Object.keys(store.accounts || {});
+  const switchSel = accounts.length > 1 ? (() => {
+    const s = h("select", { id: "account-switch", "aria-label": "Cambiar de cuenta" });
+    const labels = accountLabels();
+    for (const hd of accounts) s.append(h("option", { value: hd, selected: hd === store.current }, labels[hd] || ("@" + hd)));
+    s.addEventListener("change", (e) => { store.current = e.target.value; renderAccounts(); route(); });
+    return s;
+  })() : null;
   return page(
-    h("div", { class: "page-head" }, h("h1", {}, "Mi cuenta"),
-      h("p", {}, "Hola, ", h("b", {}, label), ". Desde aquí administras tus compras y, si quieres, tu tienda.")),
+    h("div", { class: "page-head" }, h("h1", {}, "Hola, " + shortUserLabel()),
+      h("p", {}, "Tu cuenta: ", h("b", {}, label), ". Aquí administras tus compras y tu tienda.")),
     h("h2", { class: "account-section" }, "Tus compras"),
     h("div", { class: "account-rows" },
       row("doc", "Mis contratos", "Los acuerdos que firmas como comprador o proveedor", () => route("contracts")),
       row("pen", "Publicar lo que busco", "Pide a la comunidad lo que necesitas", () => route("publish"))),
-    h("h2", { class: "account-section" }, "¿Quieres vender?"),
+    h("h2", { class: "account-section" }, hasStore ? "Tu tienda" : "¿Quieres vender?"),
     h("div", { class: "account-rows" },
       hasStore
-        ? row("store", "Abrir mi negocio", meta.siteName, () => route("business"))
+        ? row("store", "Mi tienda", meta.siteName, () => route("business"))
         : h("a", { class: "account-row is-create", href: "/descubre" },
-          ...rowBody("bot", "Crea tu tienda en línea", "Cuéntale a CoDIA qué vendes"))),
+          ...rowBody("bot", "Crea tu tienda en línea", "Cuéntale a CoDIA qué vendes")),
+      !hasStore ? row("box", "Ver opciones para vender", "Modo Fácil y Estudio CoDIA IA", () => route("sell")) : null),
     h("div", { class: "account-foot" },
-      h("label", { class: "account-foot-label", for: "account-switch" }, "Cuenta activa"),
+      switchSel ? h("label", { class: "account-foot-label", for: "account-switch" }, "Cuenta activa") : null,
       switchSel,
-      h("button", { type: "button", class: "ghost", onclick: () => { store.current = ""; renderAccounts(); route(); } }, "Salir")));
+      h("button", { type: "button", class: "ghost", onclick: () => { store.current = ""; renderAccounts(); route("market"); } }, "Salir")));
 }
 
 // Un solo punto para el destino tras el aviso: URL parseada, mismo origen y ruta interna
@@ -1196,11 +1407,11 @@ async function market() {
             h("strong", {}, "Comprar"),
             h("span", {}, "Explora los comercios publicados")),
           icon("arrow", "sm")),
-        h("button", { type: "button", class: "im-access", onclick: () => route("business") },
+        h("button", { type: "button", class: "im-access", onclick: () => route(token() && hasActiveStore() ? "business" : "sell") },
           h("span", { class: "im-access-icon", "aria-hidden": "true" }, icon("store")),
           h("span", { class: "im-access-copy" },
-            h("strong", {}, "Mi negocio"),
-            h("span", {}, "Tu Tienda")),
+            h("strong", {}, token() && hasActiveStore() ? "Mi Tienda" : "Quiero vender"),
+            h("span", {}, token() && hasActiveStore() ? "Tu tienda activa" : "Elige cómo crear tu tienda")),
           icon("arrow", "sm")),
         h("a", { class: "im-access is-create", href: "/descubre" },
           h("span", { class: "im-access-icon", "aria-hidden": "true" }, icon("bot")),
@@ -1725,15 +1936,27 @@ const slugify = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowe
 function businessEmpty(opts = {}) {
   return page(h("div", { class: "business-empty" },
     icon("store", "lg"),
-    h("h1", {}, "Mi negocio"),
+    h("h1", {}, "Mi tienda"),
     h("p", { class: "business-empty-lead" }, opts.otroEntorno
       ? "Esta cuenta no tiene tienda en este entorno de ISyMarket: si la abriste en otro servidor, sigue ahí. Aquí puedes empezar una nueva."
-      : "Entra con una cuenta de este navegador o conecta tu cuenta con su llave de acceso."),
+      : "Entra con tu cuenta o crea una para administrar tu tienda."),
     businessAccess(),
     h("div", { class: "business-empty-new" },
-      h("p", { class: "business-empty-lead" }, "¿Aún no tienes tienda?"),
-      h("a", { class: "primary business-empty-cta", href: "/descubre" }, "Crear mi tienda con CoDIA"),
-      h("button", { type: "button", class: "ghost", onclick: (e) => demoSignupDialog(e.currentTarget) }, "Crear cuenta de demostración")),
+      h("p", { class: "business-empty-lead" }, "¿Aún no tienes tienda? Elige cómo crearla:"),
+      h("div", { class: "account-rows", style: "max-width:520px;margin:0 auto" },
+        h("a", { class: "account-row is-create", href: "/descubre" },
+          h("span", { class: "account-row-icon", "aria-hidden": "true" }, icon("bot")),
+          h("span", { class: "account-row-copy" }, h("strong", {}, "Crea tu tienda en línea"), h("span", {}, "Cuéntale a CoDIA qué vendes")),
+          icon("arrow", "sm")),
+        h("a", { class: "account-row", href: "/studio" },
+          h("span", { class: "account-row-icon", "aria-hidden": "true" }, icon("store")),
+          h("span", { class: "account-row-copy" }, h("strong", {}, "Estudio CoDIA IA"), h("span", {}, "Requiere una API key")),
+          icon("arrow", "sm")),
+        h("a", { class: "account-row", href: "/facil" },
+          h("span", { class: "account-row-icon", "aria-hidden": "true" }, icon("pen")),
+          h("span", { class: "account-row-copy" }, h("strong", {}, "Modo Fácil"), h("span", {}, "Arma tu tienda paso a paso, sin API key")),
+          icon("arrow", "sm"))),
+      !token() ? h("button", { type: "button", class: "ghost", style: "margin-top:12px", onclick: (e) => loginDialog(e.currentTarget) }, "Ingresar") : null),
     opts.avanzado ? h("details", { class: "business-empty-advanced" }, h("summary", {}, "Prefiero armarla paso a paso"), opts.avanzado) : null));
 }
 
@@ -1833,23 +2056,23 @@ function businessRetake(others) {
     }) },
       h("span", { class: "business-retake-main" }, h("b", {}, o.siteName), h("span", {}, "Abrir su panel y pedidos"), icon("arrow", "sm")),
       h("span", { class: "meta" }, "@" + o.handle + (o.demo ? " · demo" : ""))))));
-  return page(h("div", { class: "page-head" }, h("h1", {}, "Mi negocio"),
+  return page(h("div", { class: "page-head" }, h("h1", {}, "Mi Tienda"),
       h("p", {}, store.current ? "La cuenta activa todavía no tiene tienda." : "Elige una tienda para abrir su panel.")),
     h("div", { class: "business-retake" },
-      h("h2", {}, "Retomar mi negocio"),
+      h("h2", {}, "Retomar mi tienda"),
       h("p", { class: "business-retake-lead" }, "Tiendas de este navegador con sesión válida:"),
       list,
       connect,
       h("div", { class: "business-retake-alt" },
-        h("a", { class: "primary business-empty-cta", href: "/descubre" }, "Crear mi tienda con CoDIA"),
-        h("button", { type: "button", class: "ghost", onclick: (e) => demoSignupDialog(e.currentTarget) }, "Crear cuenta de demostración"))));
+        h("a", { class: "primary business-empty-cta", href: "/descubre" }, "Crea tu tienda en línea"),
+        h("button", { type: "button", class: "ghost", onclick: (e) => loginDialog(e.currentTarget) }, "Ingresar"))));
 }
 
 /** La llave de la cuenta no es válida aquí: caducada o de otro entorno. Nunca se
  *  intenta abrir una tienda por el nombre. */
 function businessSessionInvalid() {
   const meta = accountMeta()[store.current] || {};
-  return page(h("div", { class: "page-head" }, h("h1", {}, "Mi negocio")),
+  return page(h("div", { class: "page-head" }, h("h1", {}, "Mi Tienda")),
     h("div", { class: "business-empty" },
       icon("lock", "lg"),
       h("h1", {}, "No pudimos abrir tu sesión aquí"),
@@ -2144,10 +2367,10 @@ function dashboard(sites) {
       },
     }, label)));
   const switcher = dashboardSwitcher(sites, site.id);
-  // Cabecera sobria: el título de la página dice dónde estás («Mi negocio»); la tienda
+  // Cabecera sobria: el título de la página dice dónde estás («Mi Tienda»); la tienda
   // concreta es la línea de abajo, no un titular gigante.
   const head = h("div", { class: "page-head dash-head" },
-    h("div", {}, h("h1", {}, "Mi negocio"),
+    h("div", {}, h("h1", {}, "Mi Tienda"),
       h("p", {}, h("b", { class: "dash-store" }, site.spec.name), " ", state(site.status), " ", h("span", { class: "dash-slug meta" }, "/" + site.slug))),
     h("div", { class: "dash-actions" },
       switcher,
@@ -2346,7 +2569,7 @@ async function site(id, opts = {}) {
   const hero = h("section", { class: "site-hero" },
     h("div", { class: "id" },
       h("div", { class: "hero-top" },
-        h("button", { class: "back", onclick: () => route("business") }, icon("back"), "Mi negocio"),
+        h("button", { class: "back", onclick: () => route("business") }, icon("back"), "Mi Tienda"),
         codiaBtn),
       h("div", { class: "row" }, state(s.status), h("span", { class: "meta" }, "/" + s.slug), bellWrap),
       h("h1", {}, "Editar tienda"),
@@ -4266,7 +4489,7 @@ async function boot() {
   const b = $("#mode-banner");
   b.className = "banner " + CONFIG.payments_mode;
   b.textContent = { off: "Contratos, entregas y aceptación funcionan; aceptado no es lo mismo que pagado.",
-    fixture: "Modo prueba: cobros CoDi sintéticos, no mueven dinero. Solo para ensayar.",
+    fixture: "Modo prueba: cobros CoDi via Pey sintéticos, no mueven dinero. Solo para ensayar.",
     live: "Cobros reales CoDi vía pey. El dinero va del banco del comprador a la cuenta del proveedor; ISyMarket no lo custodia." }[CONFIG.payments_mode];
   adoptStudioAccounts();
   renderAccounts();

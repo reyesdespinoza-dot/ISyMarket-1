@@ -60,8 +60,10 @@ test("Busco: cuenta de un toque desde el formulario, sin perder lo escrito", asy
     await page.getByText("Se publicó tu búsqueda").waitFor();
     await page.getByRole("heading", { name: "Bicicleta rodada 26" }).waitFor();
     await page.getByText(/publicado por @comprador_/).waitFor();
-    // La cuenta nueva queda seleccionada.
-    expect(await page.locator("#account").inputValue()).toMatch(/^comprador_/);
+    // La cuenta nueva queda seleccionada: el header muestra el usuario (8 letras) y
+    // en su título está el handle completo (punto 46, ya no hay selector «Sin cuenta»).
+    expect(await page.locator("#account-entry").getAttribute("title")).toMatch(/^@comprador_/);
+    expect((await page.locator("#account-entry").innerText()).length).toBeLessThanOrEqual(8);
   } finally {
     await browser.close();
     server.stop(true);

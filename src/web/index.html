@@ -18,31 +18,58 @@
 <header class="app-header">
   <a class="sr skip-link" href="#view">Saltar al contenido</a>
   <div class="bar">
-    <a class="brand" href="/" aria-label="ISyMarket, inicio">
-      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-        <rect x="1" y="1" width="30" height="30" rx="9" fill="#0d5c50"/>
-        <circle cx="16" cy="16" r="11" fill="none" stroke="#47e59a" stroke-opacity=".28" stroke-width="1"/>
-        <path d="M9.5 22V11.8L16 17.2l6.5-5.4V22" fill="none" stroke="#fbfaf6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="16" cy="8.8" r="2.1" fill="#52f2a8"/>
-      </svg>
-      <span>ISy<b>Market</b></span>
-    </a>
-    <button id="menu-toggle" class="menu-toggle" type="button" aria-expanded="false" aria-controls="app-menu">
-      <span class="menu-toggle-icon" aria-hidden="true"></span>Menú
-    </button>
+    <div class="head-left">
+      <a class="brand" href="/" aria-label="ISyMarket, inicio" id="brand-home">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="1" y="1" width="30" height="30" rx="9" fill="#0d5c50"/>
+          <circle cx="16" cy="16" r="11" fill="none" stroke="#47e59a" stroke-opacity=".28" stroke-width="1"/>
+          <path d="M9.5 22V11.8L16 17.2l6.5-5.4V22" fill="none" stroke="#fbfaf6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="16" cy="8.8" r="2.1" fill="#52f2a8"/>
+        </svg>
+        <span>ISy<b>Market</b></span>
+      </a>
+      <button id="location-btn" class="location-btn" type="button" aria-label="Enviar a tu ubicación">
+        <span class="i i-pin" aria-hidden="true"></span>
+        <span class="location-copy">
+          <span class="location-label">Enviar a</span>
+          <b id="location-cp" class="location-value">CP 00000</b>
+        </span>
+      </button>
+    </div>
+
+    <form id="search-form" class="search-bar" role="search" aria-label="Buscar en ISyMarket">
+      <label class="sr" for="search-cat">Categoría</label>
+      <select id="search-cat" class="search-cat" aria-label="Categoría">
+        <option value="">Todas las categorías</option>
+        <optgroup label="Productos" id="search-cat-products"></optgroup>
+        <optgroup label="Servicios" id="search-cat-services"></optgroup>
+      </select>
+      <label class="sr" for="search-q">Buscar productos o servicios</label>
+      <input id="search-q" class="search-input" type="search" placeholder="Buscar productos, servicios o tiendas…" autocomplete="off">
+      <button id="search-dictate" class="search-icon-btn" type="button" aria-label="Dictar búsqueda" title="Dictar">
+        <span class="i i-mic" aria-hidden="true"></span>
+      </button>
+      <button class="search-submit" type="submit" aria-label="Buscar">
+        <span class="i i-search" aria-hidden="true"></span>
+      </button>
+    </form>
+
+    <div class="head-right">
+      <button id="account-entry" class="account-entry" type="button">Ingresar</button>
+      <button id="menu-toggle" class="menu-toggle" type="button" aria-expanded="false" aria-controls="app-menu">
+        <span class="menu-toggle-icon" aria-hidden="true"></span>Menú
+      </button>
+    </div>
+
     <div id="app-menu" class="app-menu">
       <nav class="main" aria-label="Secciones">
-        <a class="nav-inline-cta" href="/descubre">Crear mi tienda</a>
-        <a class="nav-inline-studio" href="/studio">Estudio CoDIA IA</a>
-        <button data-view="market" class="on" aria-current="page">Mercado</button>
+        <button data-view="market" class="on" aria-current="page">Inicio</button>
         <button data-view="publish">Busco</button>
-        <button data-view="account">Mi cuenta</button>
-        <button data-view="business">Mi negocio</button>
+        <button data-view="business" id="nav-business">Quiero vender</button>
+        <a class="nav-inline-studio" href="/studio" id="nav-studio">Estudio CoDIA IA <small>(requiere API key)</small></a>
       </nav>
       <div class="who">
-        <a href="/studio" class="nav-link-studio">Estudio CoDIA IA</a>
-        <a href="/descubre" class="nav-cta-facil">Crear mi tienda</a>
-        <select id="account" aria-label="Cuenta activa"></select>
+        <a href="/studio" class="nav-link-studio" id="who-studio">Estudio CoDIA IA <small>(requiere API key)</small></a>
       </div>
       <div class="menu-extra">
         <a href="#descargar">Descargar la app</a>
@@ -54,8 +81,7 @@
 <div class="banner" id="mode-banner" role="region" aria-label="Estado de pagos">Cargando…</div>
 <main id="view" tabindex="-1"></main>
 <!-- §10 Barra inferior móvil (sólo se pinta ≤760px; escritorio sin cambio): 4 secciones
-     a un toque. El «Menú» de arriba conserva lo secundario: Mi cuenta (contratos,
-     registro), Studio. -->
+     a un toque. El «Menú» conserva lo secundario. -->
 <nav id="tabbar" class="tabbar" aria-label="Secciones principales">
   <button type="button" data-view="market" class="on" aria-current="page">
     <svg class="tab-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="#0d5c50"/><circle cx="16" cy="16" r="11" fill="none" stroke="#47e59a" stroke-opacity=".28" stroke-width="1"/><path d="M9.5 22V11.8L16 17.2l6.5-5.4V22" fill="none" stroke="#fbfaf6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="8.8" r="2.1" fill="#52f2a8"/></svg>
@@ -63,7 +89,7 @@
   </button>
   <button type="button" data-view="stores"><span class="i i-box" aria-hidden="true"></span><span>Comprar</span></button>
   <button type="button" data-view="publish"><span class="i i-pen" aria-hidden="true"></span><span>Busco</span></button>
-  <button type="button" data-view="business"><span class="i i-store" aria-hidden="true"></span><span>Mi negocio</span></button>
+  <button type="button" data-view="business" id="tabbar-business"><span class="i i-store" aria-hidden="true"></span><span>Quiero vender</span></button>
 </nav>
 <div role="region" aria-label="Notificaciones">
   <div id="toast" role="status" aria-live="polite"></div>

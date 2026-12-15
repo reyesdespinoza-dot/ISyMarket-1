@@ -26,16 +26,19 @@ test("Menú sin «Ofrecer servicios» y cambio de tienda con sesiones independie
       localStorage.setItem("ism.accounts", JSON.stringify(accounts));
       localStorage.setItem("ism.current", "primera");
       localStorage.setItem("ism.consent", JSON.stringify({ version, privacy: true }));
+      // Cuenta con tienda activa: Estudio CoDIA IA se muestra sólo con tienda (punto 46).
+      localStorage.setItem("ism.accountMeta", JSON.stringify({ primera: { siteId: "semilla", siteName: "Pan", expired: false, checkedAt: "2099-01-01" } }));
     }, { accounts: { primera: { token: first.token }, segunda: { token: second.token },
       vacia: { token: empty.token }, vencida: { token: "invalid" } }, version: CONSENT_VERSION });
     await page.goto(server.url.href);
     await page.locator(".im-cover").waitFor();
     await page.click("#menu-toggle");
     // Puntos 42/43: el menú ya no ofrece «Ofrecer servicios»; «Studio IA» se llama
-    // «Estudio CoDIA IA». Punto 45: «Mis contratos» vive dentro del panel «Mi cuenta»;
-    // el menú principal lista «Mi cuenta» para todas las sesiones (cuenta o no).
+    // «Estudio CoDIA IA». Punto 46: el alta sale del menú; el header muestra el usuario
+    // (8 letras) en «Ingresar» y «Mis contratos» vive dentro del panel de cuenta.
     expect(await page.getByRole("button", { name: "Ofrecer servicios" }).count()).toBe(0);
-    expect(await page.getByRole("button", { name: "Mi cuenta" }).isVisible()).toBe(true);
+    expect(await page.getByRole("button", { name: "Crear cuenta de demostración" }).count()).toBe(0);
+    expect(await page.locator("#account-entry").innerText()).toBe("primera");
     const studioLabels = await page.locator('#app-menu a[href="/studio"]').allInnerTexts();
     expect(studioLabels.length).toBe(2);
     for (const label of studioLabels) expect(label).toContain("Estudio CoDIA IA");
@@ -55,22 +58,21 @@ test("Menú sin «Ofrecer servicios» y cambio de tienda con sesiones independie
     await page.locator(".dash-store", { hasText: "Pan Norte" }).waitFor();
     await picker.selectOption(c);
     await page.locator(".dash-slug", { hasText: "/pan-sur" }).waitFor();
-    expect(await page.locator("#account").inputValue()).toBe("segunda");
+    expect(await page.locator("#account-entry").getAttribute("title")).toBe("@segunda");
     await picker.locator(`option[value="${a}"]`).waitFor({ state: "attached" });
     await page.route("**/v1/sites", route => route.request().headers().authorization === "Bearer " + first.token
       ? route.fulfill({ status: 401, json: {} }) : route.continue());
     await picker.selectOption(a);
     await page.getByText(/No se pudo abrir esa tienda/).waitFor();
-    expect(await page.locator("#account").inputValue()).toBe("segunda");
+    expect(await page.locator("#account-entry").getAttribute("title")).toBe("@segunda");
     await page.locator(".dash-slug", { hasText: "/pan-sur" }).waitFor();
     expect(await picker.isVisible()).toBe(false);
-    // Punto 45: «Mis contratos» ya no vive en el menú principal (vive en el panel
-    // «Mi cuenta»); el menú muestra «Mi cuenta» sea o no la sesión «Sin cuenta».
-    await page.click("#menu-toggle");
-    await page.locator("#account").selectOption("");
+    // Punto 46: ya no existe «Sin cuenta»; «Salir» vive dentro del panel de cuenta.
+    await page.locator("#account-entry").click();
+    await page.getByRole("button", { name: "Salir" }).click();
     await page.click("#menu-toggle");
     expect(await page.getByRole("button", { name: "Mis contratos" }).count()).toBe(0);
-    expect(await page.getByRole("button", { name: "Mi cuenta" }).isVisible()).toBe(true);
+    expect(await page.locator("#account-entry").innerText()).toBe("Ingresar");
   } finally {
     await browser.close();
     server.stop(true);
