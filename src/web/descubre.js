@@ -316,14 +316,14 @@ try { silent = sessionStorage.getItem(SILENT_KEY) === "1"; } catch {}
 if (silent) state.voiceMode = "type";
 
 /** CoDIA dice `text` (pista local si existe; síntesis dinámica si no). No toca fases. */
-async function say(text, trackId = null) {
+async function say(text, trackId = null, { dalia = false } = {}) {
   const token = ++speakToken;
   if (silent) return false;
   codiaStop();
   speaking = true;
   syncDictation();
   visual.setState("speaking");
-  const track = trackId ? (trackId instanceof Blob ? trackId : await codiaTrack(trackId)) : null;
+  const track = trackId ? await codiaTrack(trackId) : dalia ? await codiaTtsTrack(text) : null;
   if (token !== speakToken) return false;
   let played = await codiaSay(text, {
     track,
@@ -348,7 +348,7 @@ async function say(text, trackId = null) {
 
 /** Texto dinámico (eco, seguimiento) con la voz Dalia del servidor si está disponible. */
 async function sayDalia(text) {
-  return say(text, await codiaTtsTrack(text));
+  return say(text, null, { dalia: true });
 }
 
 /** CoDIA pregunta y habilita la respuesta al terminar. */
@@ -1179,7 +1179,7 @@ function hearButton(text) {
     onclick: (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (label) say(label, label === "CoDi" ? "opt-codi" : null).catch(() => {});
+      if (label) (label === "CoDi" ? say(label, "opt-codi") : sayDalia(label)).catch(() => {});
     },
   }, "🔊");
 }
