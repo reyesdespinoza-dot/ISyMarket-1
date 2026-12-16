@@ -291,12 +291,14 @@ test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisió
     await title().filter({ hasText: "¿Cómo se llama tu negocio?" }).waitFor();
     await page.locator('[data-phase="answering"]').waitFor();
 
-    // Q3 nombre: «Corregir» reabre el turno para re-decirlo (el micrófono se rearma)…
+    // Q3 nombre: «Corregir» reabre el turno BORRANDO lo capturado (el micrófono
+    // se rearma y la transcripción queda limpia para volver a hablar)…
     await dictate("Ferretería El Tornillo", "answering");
     await reviewShown();
     expect(await confirmText()).toContain("Ferretería El Tornillo");
     await page.locator(".dz-echo-actions .btn", { hasText: "Corregir" }).click();
     await page.locator('[data-phase="answering"]').waitFor();
+    expect(await page.locator("[data-dz-transcript]").textContent()).toContain("Tu respuesta aparecerá aquí.");
     await dictate("Tornillería Buen Paso", "answering");
     await reviewShown();
     expect(await confirmText()).toContain("Tornillería Buen Paso");
