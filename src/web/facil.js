@@ -1225,10 +1225,19 @@ function renderGiroSearch() {
   return h("div", { class: "field giro-search" }, h("label", { for: "f-giro" }, "¿A qué te dedicas?"), input, choices);
 }
 
+function canLeaveContact(step) {
+  if (state.editMode || state.step !== 1 || step <= 1) return true;
+  const invalid = document.querySelector(".business-contact input:invalid");
+  if (!invalid) return true;
+  invalid.reportValidity();
+  invalid.focus();
+  return false;
+}
+
 function businessContactFields(contact) {
   const country = h("select", { id: "f-wa-country", class: "input", "aria-label": "País y lada de WhatsApp" },
     WHATSAPP_COUNTRIES.map(c => h("option", { value: c.id, selected: c.id === contact.whatsapp_country }, "+" + c.cc + " · " + c.label)));
-  const phone = h("input", { id: "f-wa", class: "input", type: "tel", inputmode: "tel",
+  const phone = h("input", { id: "f-wa", class: "input", required: true, type: "tel", inputmode: "tel",
     autocomplete: "tel-national", maxlength: 24, value: contact.whatsapp, placeholder: whatsappCountry(country.value).example });
   function updatePhone(event) {
     const digits = cleanWhatsAppDigits(phone.value);
@@ -1253,7 +1262,7 @@ function businessContactFields(contact) {
 
   const domains = EMAIL_DOMAINS;
   const list = h("div", { id: "email-domains", class: "email-domains", role: "listbox", hidden: true, "aria-label": "Correos sugeridos" });
-  const email = h("input", { id: "f-email", class: "input", type: "email", maxlength: 120,
+  const email = h("input", { id: "f-email", class: "input", required: true, type: "email", maxlength: 120,
     autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "nombre@gmail.com",
     value: contact.email, role: "combobox", "aria-autocomplete": "list", "aria-controls": list.id, "aria-expanded": "false" });
   let current = -1;
@@ -1311,10 +1320,10 @@ function businessContactFields(contact) {
     option.scrollIntoView({ block: "nearest" });
   });
   return h("div", { class: "business-contact" },
-    h("div", { class: "field" }, h("label", { for: phone.id }, "WhatsApp"),
+    h("div", { class: "field" }, h("label", { for: phone.id }, "🔒 WhatsApp"),
       h("div", { class: "wa-country-row" }, country, phone)),
-    h("div", { class: "field" }, h("label", { for: email.id }, "Correo electrónico"), email, list),
-    h("p", { class: "field-hint" }, "Estos datos son opcionales y se mostrarán en tu tienda al publicar."));
+    h("div", { class: "field" }, h("label", { for: email.id }, "🔒 Correo electrónico"), email, list),
+    h("p", { class: "field-hint" }, "Ambos datos son obligatorios y se mostrarán en tu tienda al publicar."));
 }
 
 function renderStep1() {
@@ -3732,6 +3741,7 @@ function renderGuideOverlay() {
   }
 
   const jumpToTask = (task) => {
+    if (!canLeaveContact(task.step)) return;
     state.guideSelectedTaskId = task.id;
     if (state.step !== task.step) {
       state.step = task.step;
@@ -4071,12 +4081,12 @@ async function boot() {
   }
 
   // Enter the next panel at its heading, even from the bottom of a long form.
+  if (!state.editMode && state.step > 1 && computePublishChecklist(state.draft).items.some(
+    item => (item.id === "whatsapp" || item.id === "email") && !item.done
+  )) state.step = 1;
+
   const goToStep = (step) => {
-    if (!state.editMode && state.step === 1 && step > 1) {
-      for (const field of document.querySelectorAll(".business-contact input")) {
-        if (!field.reportValidity()) return;
-      }
-    }
+    if (!canLeaveContact(step)) return;
     if (step > 3 && wizardBatchKind) {
       toast("Guarda o cancela el lote antes de continuar.");
       return;
@@ -4156,6 +4166,13 @@ async function boot() {
   });
 
   renderAll();
+  if (state.codiaWizard && state.step === 1) {
+    requestAnimationFrame(() => {
+      const target = document.querySelector(".business-contact input:invalid") || $("#f-wa");
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+  }
 }
 
 boot();

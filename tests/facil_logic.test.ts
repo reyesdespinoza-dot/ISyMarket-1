@@ -71,16 +71,16 @@ describe("Modo Fácil pure logic", () => {
     const incomplete = computePublishChecklist({ name: "Panadería Sol", products: [], contact: {} });
     expect(incomplete.canPublish).toBe(false);
     expect(incomplete.requiredDone).toBe(1);
-    expect(incomplete.totalRequired).toBe(2);
+    expect(incomplete.totalRequired).toBe(4);
 
     const ready = computePublishChecklist({
       name: "Panadería Sol",
       tagline: "Pan de masa madre",
       products: [{ name: "Concha", price_cents: 2500, active: true }],
-      contact: {},
+      contact: { whatsapp: "5512345678", email: "pan@example.org" },
     });
     expect(ready.canPublish).toBe(true);
-    expect(ready.requiredDone).toBe(2);
+    expect(ready.requiredDone).toBe(4);
     expect(cleanWhatsAppDigits("+52 55-1234-5678")).toBe("525512345678");
     expect(buildWhatsAppShareUrl("Panadería Sol", "https://example.com/s/pan-sol/")).toContain("https://wa.me/?text=");
   });
@@ -260,11 +260,11 @@ describe("Modo Fácil pure logic", () => {
     const htmlGt = renderLocalPreviewHtml({ name: "Café Antigua", contact: { whatsapp: "22345678", whatsapp_country: "gt" }, products: [{ name: "Café", price_cents: 2000, active: true }] });
     expect(htmlGt).toContain("https://wa.me/50222345678");
 
-    // La forma del WhatsApp no bloquea la publicación.
-    const gtCheck = computePublishChecklist({ name: "Café Antigua", tagline: "Café de altura", products: [{ name: "Café", price_cents: 2000, active: true }], contact: { whatsapp: "22345678", whatsapp_country: "gt" } });
+    // Se requiere correo y una longitud válida para el país elegido.
+    const gtCheck = computePublishChecklist({ name: "Café Antigua", tagline: "Café de altura", products: [{ name: "Café", price_cents: 2000, active: true }], contact: { whatsapp: "22345678", whatsapp_country: "gt", email: "pan@example.org" } });
     expect(gtCheck.canPublish).toBe(true);
     const gtNoCountry = computePublishChecklist({ name: "Café Antigua", tagline: "Café de altura", products: [{ name: "Café", price_cents: 2000, active: true }], contact: { whatsapp: "22345678" } });
-    expect(gtNoCountry.canPublish).toBe(true);
+    expect(gtNoCountry.canPublish).toBe(false);
   });
 
   test("splitWhatsAppNumber recupera país y número local para editar", () => {

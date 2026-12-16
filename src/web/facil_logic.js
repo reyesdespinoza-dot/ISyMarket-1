@@ -953,6 +953,9 @@ export function validDeliveryZones(zones) {
 }
 
 export function computePublishChecklist(draft) {
+  const c = draft?.contact || {};
+  const waOk = whatsappCountry(c.whatsapp_country).localLens.includes(cleanWhatsAppDigits(c.whatsapp).length);
+  const emailOk = /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(String(c.email || "").trim());
   const nameOk = String(draft?.name || "").trim().length >= 2;
   const taglineOk = String(draft?.tagline || "").trim().length >= 4;
   const activeProducts = Array.isArray(draft?.products)
@@ -963,6 +966,8 @@ export function computePublishChecklist(draft) {
 
   const items = [
     { id: "name", label: "Nombre de tu negocio", done: nameOk, required: true, step: 1 },
+    { id: "whatsapp", label: "WhatsApp con lada", done: waOk, required: true, step: 1 },
+    { id: "email", label: "Correo electrónico", done: emailOk, required: true, step: 1 },
     { id: "tagline", label: "Descripción corta de qué vendes", done: taglineOk, required: false, step: 1 },
     { id: "products", label: `Al menos 1 producto o servicio con precio (${activeProducts.length} listo${activeProducts.length === 1 ? "" : "s"})`, done: productsOk, required: true, step: 3 },
     { id: "photo", label: "Al menos 1 foto o logo (recomendado)", done: hasPhoto, required: false, step: 2 },

@@ -52,7 +52,7 @@ test("Modo Fácil guarda WhatsApp con lada y completa el correo en el paso 1", a
   }
 }, 30000);
 
-test("Siete respuestas de CoDIA llevan a Estilo, catálogo y confirmación de una sola tienda", async () => {
+test("Siete respuestas de CoDIA llevan directo al contacto obligatorio y a una sola tienda", async () => {
   const h = harness(undefined, { webDir: `${import.meta.dir}/../src/web` });
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: h.app });
   const browser = await chromium.launch({ executablePath: process.env.CHROME || (process.platform === "win32"
@@ -76,21 +76,31 @@ test("Siete respuestas de CoDIA llevan a Estilo, catálogo y confirmación de un
       await route.fulfill({ response, json: { ...await response.json(), payments_mode: "fixture" } });
     });
     await page.goto(`http://127.0.0.1:${server.port}/descubre`);
-    await page.fill("#dz-email", "privado@example.org");
-    await page.fill("#dz-phone", "5512345678");
-    await page.getByLabel("Usar este número para WhatsApp").check();
-    await page.click("#dz-create");
-    await page.waitForSelector(".style-grid");
+    await page.waitForSelector("#dz-question");
+    expect(await page.locator("#dz-question").innerText()).toContain("lograr");
+    expect(h.db.query("SELECT id FROM sites").all()).toHaveLength(0);
+    await page.getByText("Prefiero escribir", { exact: true }).click();
+    await page.click("#dz-confirm");
+    await page.waitForSelector("#f-wa:focus");
+    expect(await page.locator("#f-wa").evaluate(input => {
+      const rect = input.getBoundingClientRect();
+      return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === input;
+    })).toBe(true);
     const url = new URL(page.url());
     expect(url.pathname).toBe("/facil");
-    expect(url.searchParams.get("paso")).toBe("2");
-    expect(await page.locator("#f-name, #f-giro, #dz-create").count()).toBe(0);
-    await page.click("#prev-btn");
+    expect(url.searchParams.get("paso")).toBe("1");
     expect(await page.inputValue("#f-name")).toBe("La Espiga");
     expect(await page.inputValue("#f-giro")).toBe("Pan artesanal");
-    expect(await page.inputValue("#f-wa")).toBe("5512345678");
+    expect(await page.inputValue("#f-wa")).toBe("");
     expect(await page.inputValue("#f-email")).toBe("");
     await page.click("#next-btn");
+    expect(await page.locator("#f-wa:invalid").count()).toBe(1);
+    await page.fill("#f-wa", "5512345678");
+    await page.click("#top-publish-cta");
+    expect(await page.locator("#f-email:invalid").count()).toBe(1);
+    await page.fill("#f-email", "ventas@example.org");
+    await page.click("#next-btn");
+    await page.waitForSelector(".style-grid");
     await page.click("#next-btn");
     await page.waitForSelector(".wizard-catalog-actions");
     expect(await page.locator(".wizard-catalog-button").count()).toBe(4);
@@ -117,6 +127,7 @@ test("Siete respuestas de CoDIA llevan a Estilo, catálogo y confirmación de un
     expect(sites.length).toBe(1);
     expect(url.searchParams.get("site")).toBe(sites[0]!.id);
     expect(sites[0]!.status).toBe("DRAFT");
+    expect(JSON.parse(sites[0]!.spec).contact).toMatchObject({ whatsapp: "525512345678", email: "ventas@example.org" });
     expect(JSON.parse(sites[0]!.spec).contact.address).toContain("06000");
     expect(JSON.parse(sites[0]!.spec).tagline).toBe("Pan del día");
     await page.getByText("Sí, publicar", { exact: true }).click();

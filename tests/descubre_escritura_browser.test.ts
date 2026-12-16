@@ -365,7 +365,10 @@ test("Dictado simulado: silencio, confirmación por voz y botones de respaldo", 
     await dictate("vender más", "answering");
     await reviewShown();
     await dictate("Sí", "confirm");
-    await page.locator("#dz-app[data-screen=proposal]").waitFor();
+    await page.locator("#f-wa:focus").waitFor();
+    expect(new URL(page.url()).pathname).toBe("/facil");
+    expect(new URL(page.url()).searchParams.get("paso")).toBe("1");
+    expect(await page.locator("#f-email:required").count()).toBe(1);
 
     await context.close();
 
