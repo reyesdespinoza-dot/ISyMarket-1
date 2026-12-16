@@ -79,16 +79,21 @@ try {
   const patched = () => p.waitForResponse(r => r.url().endsWith("/document/patch") && r.request().method() === "POST");
   const initial = patched();
   await p.locator("#f-name").fill("Café Sol");
-  await p.getByText("Panadería y postres", { exact: true }).first().click();
+  await p.locator("#f-giro").fill("Panad");
+  await p.locator("#f-giro-options [role=option]").first().click();
+  await p.locator("#f-wa").fill("5500000000");
+  await p.locator("#f-email").fill("sol@example.test");
   await p.locator("#next-btn").click();
   await p.locator('#preview-stage[data-theme="technical-dark"]').waitFor();
   assert.equal((await initial).status(), 201);
   const recolor = patched();
   await p.getByText("Cálido artesanal", { exact: true }).click();
-  await p.getByRole("button", { name: "Café", exact: true }).click();
+  await p.getByRole("button", { name: "Tienda local", exact: true }).click();
   const frame = p.frameLocator("#live-preview-frame");
   await frame.locator(".print-cover").waitFor();
-  await p.waitForFunction(() => document.querySelector<HTMLIFrameElement>("#live-preview-frame")?.srcdoc.includes("#fff0d6"));
+  const chosenArt = await p.locator(".market-art-grid [aria-pressed=true] img").getAttribute("src");
+  assert(chosenArt);
+  await p.waitForFunction(src => document.querySelector<HTMLIFrameElement>("#live-preview-frame")?.srcdoc.includes(src), chosenArt);
   const changed = await recolor;
   assert.equal(changed.status(), 201);
   const doc = (await changed.json()).document;
@@ -96,10 +101,10 @@ try {
   await picture("modo-facil");
 
   const chooser = p.waitForEvent("filechooser");
-  await p.getByRole("button", { name: /^Foto de portada:/ }).click();
+  await p.getByRole("button", { name: "Agregar foto de portada" }).click();
   await (await chooser).setFiles(join(import.meta.dir, "../src/web/codi-logo-oficial.png"));
   const upload = patched();
-  await p.getByRole("button", { name: "Guardar recorte", exact: true }).click();
+  await p.getByRole("button", { name: "Guardar foto", exact: true }).click();
   const updated = await upload;
   assert.equal(updated.status(), 201);
   const hero = (document: { root: { children: Array<{ id: string; props: { image_url: string } }> } }) =>
@@ -110,7 +115,7 @@ try {
   await p.locator("#next-btn").click();
   await frame.locator("figure.cover img").waitFor();
   const removed = patched();
-  await p.getByRole("button", { name: "Quitar portada", exact: true }).click();
+  await p.getByRole("button", { name: "Quitar foto de portada", exact: true }).click();
   assert.equal(hero((await (await removed).json()).document).image_url, "");
   await frame.locator(".print-cover").waitFor();
   console.log("OK saved palette, custom cover upload and restore illustration");

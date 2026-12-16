@@ -49,7 +49,8 @@ try {
   }, [buyer.token, buyer.user.id]);
   await page.reload();
   await page.getByText("MODO PRUEBA").first().waitFor();
-  await page.click('nav button[data-view="contracts"]');
+  await page.click("#account-entry");
+  await page.getByRole("button", { name: /Mis contratos/ }).click();
   await page.click(".card.click");
   await page.getByRole("button", { name: "Pagar con QR CoDi" }).click();
   await page.locator("img.qr").waitFor();

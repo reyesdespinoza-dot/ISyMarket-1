@@ -73,16 +73,14 @@ try {
   await page.waitForFunction(() => document.querySelector(".codia-core")?.getAttribute("data-state") === "rest");
   assert(await original.evaluate(el => el === document.activeElement));
   assert.equal(await slogan.inputValue(), "Recién horneado");
-  await page.getByRole("button", { name: "Seguir sin voz" }).click();
+  await page.getByRole("button", { name: "Prefiero escribir" }).click();
   await slogan.press("Enter");
-  await page.locator(".dz-echo-actions").getByRole("button", { name: "Sí", exact: true }).click();
   const businessName = page.getByRole("textbox", { name: /llama tu negocio/ });
   await businessName.fill("La Espiga");
   await page.getByRole("button", { name: "Activar voz" }).click();
   assert.equal(await businessName.inputValue(), "La Espiga");
-  await page.getByRole("button", { name: "Seguir sin voz" }).click();
+  await page.getByRole("button", { name: "Prefiero escribir" }).click();
   await businessName.press("Enter");
-  await page.locator(".dz-echo-actions").getByRole("button", { name: "Sí", exact: true }).click();
   await page.getByPlaceholder(/Cinco dígitos/).waitFor();
   console.log("OK immediate typing, stable input, replay, silent mode and voice reactivation");
 
@@ -97,7 +95,7 @@ try {
   await cp.fill("06000");
   await cp.press("Enter");
   await page.locator(".dz-echo-text").filter({ hasText: /Cuauhtémoc/ }).waitFor();
-  await page.locator(".dz-echo-actions").getByRole("button", { name: "Corrijo", exact: true }).click();
+  await page.locator(".dz-echo-actions").getByRole("button", { name: "Corregir", exact: true }).click();
   await page.getByRole("button", { name: "No sé mi código postal" }).click();
   await page.getByLabel("Estado", { exact: true }).selectOption({ index: 1 });
   const municipio = page.getByLabel("Municipio o alcaldía", { exact: true });
@@ -123,11 +121,11 @@ try {
   await municipio.selectOption({ label: "Cuauhtémoc" });
   await page.getByRole("button", { name: "Continuar", exact: true }).click();
   await page.getByText(/Cuauhtémoc, Ciudad de México/).first().waitFor();
+  await page.locator(".dz-echo-actions").getByRole("button", { name: "Sí", exact: true }).click();
   const zone = await page.evaluate(() => JSON.parse(localStorage.getItem("ism.descubre.progress.v2")!).answers.zone);
   assert.equal(zone.municipio, "Cuauhtémoc");
   assert.equal(zone.estado, "Ciudad de México");
   console.log("OK v2 draft, persistent region lists and municipality search");
-  await page.locator(".dz-echo-actions").getByRole("button", { name: "Sí", exact: true }).click();
   await page.getByRole("textbox", { name: /te compra normalmente/ }).fill("Vecinos");
   await page.locator("#dz-confirm").click();
   await page.locator(".dz-echo-actions").getByRole("button", { name: "Sí", exact: true }).click();
@@ -142,31 +140,31 @@ try {
     qIndex: 6, answers: { zone, what: "Pan dulce", name: "Pan del Barrio", goals: ["vender"], payments: ["efectivo"] },
   })), zone);
   await page.reload();
-  await page.getByRole("button", { name: "Editar ubicación" }).click();
-  const manual = page.getByRole("button", { name: "No sé mi código postal" });
-  if (await manual.isVisible()) await manual.click();
-  await municipio.waitFor();
-  assert.equal(await municipio.inputValue(), "Cuauhtémoc");
-  await municipio.selectOption({ label: "Tlalpan" });
-  await page.getByRole("button", { name: "Listo", exact: true }).click();
-  await page.getByText(/Tlalpan, Ciudad de México/).first().waitFor();
-  await page.locator("#dz-email").fill("tienda@example.test");
-  await page.locator("#dz-phone").fill("5500000000");
-  await page.locator("#dz-create").click();
-  // Nodo 30: la tienda nueva no se publica desde aquí; «Tienda» abre el menú de Editar por secciones.
-  const shopLink = page.locator(".dz-created a.btn.primary", { hasText: "Tienda" });
-  await shopLink.waitFor();
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("ism.studio.v1")!).account.name), "Pan del Barrio");
-  await shopLink.click();
-  await page.locator("#edit-publish-btn").waitFor();
-  assert(page.url().startsWith(home + "facil.html?site="));
+  await page.locator("#dz-confirm").click();
+  await page.locator("#f-wa:focus").waitFor();
+  assert.equal(new URL(page.url()).pathname, "/ISyMarket/facil.html");
   const editedId = new URL(page.url()).searchParams.get("site");
   assert(editedId);
-  await page.locator("#edit-publish-btn").click();
-  await page.waitForFunction(() => {
-    const btn = document.getElementById("edit-publish-btn") as HTMLButtonElement | null;
-    return btn !== null && !btn.disabled;
-  });
+  assert.equal(await page.locator("#f-name").inputValue(), "Pan del Barrio");
+  assert.equal(await page.locator("#f-giro").inputValue(), "Pan dulce");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("ism.studio.v1")!).account.name), "Pan del Barrio");
+  await page.locator("#f-email").fill("tienda@example.test");
+  await page.locator("#f-wa").fill("5500000000");
+  await page.locator("#next-btn").click();
+  await page.locator("#next-btn").click();
+  await page.locator("#add-products-batch-btn").click();
+  await page.fill(".batch-item input[maxlength='80']", "Bolillo");
+  await page.fill(".batch-item input[inputmode=decimal]", "5");
+  await page.selectOption(".batch-item select", { index: 2 });
+  await page.fill(".batch-item input[type=number]", "12");
+  await page.fill(".batch-item input[maxlength='64']", "PRIVADO-12");
+  await page.locator(".batch-catalog").getByRole("button", { name: "Guardar", exact: true }).click();
+  await page.locator("#publish-now-btn").click();
+  await page.getByRole("button", { name: "Sí, publicar", exact: true }).click();
+  await page.getByRole("link", { name: "Administrar mi tienda" }).click();
+  await page.locator('[data-edit-section="productos"]').click();
+  assert.match(await page.locator(".product-row").innerText(), /PRIVADO-12/);
+  await page.locator('[data-edit-section="perfil"]').click();
   const [shop] = await Promise.all([
     page.waitForEvent("popup"),
     page.getByRole("button", { name: "Ver mi tienda", exact: true }).click(),
@@ -174,6 +172,15 @@ try {
   await shop.locator("#site-link", { hasText: "Pan del Barrio" }).waitFor();
   assert(shop.url().startsWith(home + "tienda.html?slug=pan-del-barrio"));
   assert.equal(await shop.locator("#back-link").evaluate(a => (a as HTMLAnchorElement).href), home + "#comprar");
+  await shop.getByRole("button", { name: "Agregar Bolillo" }).waitFor();
+  assert.match(await shop.locator("#contacto").innerText(), /tienda@example.test/);
+  assert.doesNotMatch(await shop.locator("body").innerText(), /PRIVADO-12/);
+  const publicCatalog = await shop.evaluate(async () => {
+    const slug = new URL(location.href).searchParams.get("slug");
+    return (await fetch("/v1/public/stores/" + slug)).json();
+  });
+  assert.equal(publicCatalog.products[0].name, "Bolillo");
+  assert.doesNotMatch(JSON.stringify(publicCatalog), /seller_sku|PRIVADO-12/);
   await shop.close();
   console.log("OK create, open Editar by sections, save as published and view the store");
   const designer = page.getByRole("link", { name: "Edita tu página con CoDiA" });
@@ -200,7 +207,7 @@ try {
   console.log("OK Studio shows the selected storefront inside its sandbox on mobile and desktop");
   await page.getByRole("link", { name: "Volver a Modo Fácil" }).click();
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.locator("#edit-publish-btn").waitFor();
+  await page.locator("#pf-save-btn").waitFor();
   assert.equal(new URL(page.url()).searchParams.get("site"), editedId);
   console.log("OK CoDiA Designer opens the same store and returns to edit mode");
 
@@ -280,8 +287,9 @@ try {
   await seller.route("**/*", route => route.request().url().startsWith(home) ? route.continue() : route.abort());
   await seller.goto(home);
   await acceptFirstVisitNotice(seller);
-  await seller.locator(".im-access").filter({ hasText: "Mi negocio" }).click();
-  await seller.getByText("Abrir su panel y pedidos").click();
+  await seller.locator(".im-access").filter({ hasText: "Quiero vender" }).click();
+  await seller.getByRole("button", { name: "Retomar mi tienda" }).click();
+  await seller.getByText("Abrir su panel y pedidos").first().click();
   await seller.getByRole("button", { name: /Abrir caja/ }).first().click();
   const tab = (name: string) => seller.getByRole("tab", { name: new RegExp(name) });
   if (await tab("Mi clientela").count()) {
@@ -313,7 +321,7 @@ try {
     await seller.getByText("Pedir abono", { exact: true }).waitFor();
     assert.match(await total.innerText(), /30[.]00/);
     await seller.goto(home);
-    await seller.locator(".im-access").filter({ hasText: "Mi negocio" }).click();
+    await seller.locator(".im-access").filter({ hasText: /Mi tienda/i }).click();
     await seller.getByRole("button", { name: /Abrir caja/ }).first().click();
     await tab("Mi clientela").click();
     await rosa.first().click();
@@ -333,20 +341,20 @@ try {
   await easy.click();
   await seller.waitForURL(home + "facil.html");
   await seller.locator("#f-name").fill("Pan de prueba");
-  await seller.getByText("Panadería y postres", { exact: true }).first().click();
-  await seller.locator("#f-tagline").fill("Pan artesanal del día");
+  await seller.locator("#f-giro").fill("Panad");
+  await seller.locator("#f-giro-options [role=option]").first().click();
+  await seller.locator("#f-wa").fill("5500000000");
+  await seller.locator("#f-email").fill("ventas@example.test");
   await seller.locator("#next-btn").click();
-  const art = seller.getByRole("button", { name: "Flores", exact: true });
+  const art = seller.getByRole("button", { name: "Tienda local", exact: true });
   await art.click();
   const expectedCover = await art.locator("img").getAttribute("src");
   await seller.locator("#next-btn").click();
   await seller.locator("#add-product-btn").click();
   await seller.locator("#p-name").fill("Concha de vainilla");
   await seller.locator("#p-price").fill("18");
+  await seller.locator("#p-stock").fill("5");
   await seller.getByRole("button", { name: "Guardar producto" }).click();
-  await seller.locator("#next-btn").click();
-  await seller.locator("#f-wa").fill("5500000000");
-  await seller.locator("#f-wa").blur();
   await seller.locator("#publish-now-btn").click();
   const confirm = seller.getByRole("button", { name: "Sí, publicar" });
   await confirm.waitFor();
@@ -362,6 +370,7 @@ try {
   await seller.locator('.shop-cover[data-theme="editorial-luxury"] img').waitFor();
   assert(await seller.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal(await seller.locator(".shop-cover img").getAttribute("src"), expectedCover);
+  await seller.locator(".shop-cover img").evaluate((img: HTMLImageElement) => img.decode());
   assert.equal(await seller.locator(".shop-cover .shop-name").innerText(), "Pan de prueba");
   assert.deepEqual(errors, []);
   console.log("OK Studio fallback, 360px publication and browser-only catalog");

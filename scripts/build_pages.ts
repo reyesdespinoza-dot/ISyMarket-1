@@ -109,6 +109,8 @@ rewriteFile("descubre.js", (s) =>
 
 rewriteFile("facil.js", (s) =>
   s
+    .replaceAll('"/facil?', '"./facil.html?')
+    .replaceAll('new URL("./descubre", import.meta.url)', 'new URL("./descubre.html", import.meta.url)')
     .replaceAll('`/tienda/${state.slug}`', 'window.isymarketDemoStoreUrl(state.slug)')
     .replaceAll('`${location.origin}/s/${slug}/`', 'new URL(window.isymarketDemoStoreUrl(slug), location.href).href')
     .replaceAll('`/studio`', '`./studio.html`')

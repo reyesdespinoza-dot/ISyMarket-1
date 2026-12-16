@@ -50,7 +50,8 @@ try {
   watch(page);
   await page.goto(base + "/");
   await acceptFirstVisitNotice(page);
-  await page.locator("nav.main").getByRole("button", { name: "Mi negocio" }).click();
+  await page.locator("#nav-business").click();
+  if (await page.locator("#seller-panel").isVisible()) await page.locator("#seller-panel").click();
   await page.getByText("Prefiero armarla paso a paso", { exact: true }).click();
 
   // 1. describe -> proposal fills the form
@@ -92,7 +93,8 @@ try {
   const siteId = (db.query("SELECT id FROM sites").get() as { id: string }).id;
   const spec = (await api("GET", `/v1/sites/${siteId}`, u.token)).json.spec;
   await api("POST", `/v1/sites/${siteId}/spec`, u.token, { ...spec, name: "La Espiga · v2" });
-  await page.locator("nav.main").getByRole("button", { name: "Mi negocio" }).click();
+  await page.locator("#nav-business").click();
+  if (await page.locator("#seller-panel").isVisible()) await page.locator("#seller-panel").click();
   // Since the dashboard redesign, «Mi negocio» opens the store dashboard; the editor is one click away.
   await page.getByRole("button", { name: "Abrir editor" }).click();
   // Punto 19: las copias (y su vista previa) se crean en Más opciones → Historial →

@@ -292,11 +292,11 @@ async function addStoreCover({ storefront, name }) {
   const theme = ["technical-dark", "editorial-luxury"].includes(storefront.theme) ? storefront.theme : "clean-commerce";
   const custom = storefront.cover_url || "";
   const src = /^data:image\/(?:png|jpe?g|webp);base64,/i.test(custom) ? custom : validRemoteImage(custom);
-  const { paperPrint } = await import("./escaparate.js");
+  const { paperPrint, marketCoverUrl } = await import("./escaparate.js");
   const cover = h("div", { class: "shop-cover", "data-theme": theme });
   title.before(cover);
   cover.append(h("div", { class: "shop-copy" }, title, sub),
-    h("img", { alt: "", referrerpolicy: "no-referrer", src: src || "data:image/svg+xml;charset=utf-8," + encodeURIComponent(paperPrint(theme, name, storefront.cover_art)) }));
+    h("img", { alt: "", referrerpolicy: "no-referrer", src: src || marketCoverUrl(storefront.cover_art) || "data:image/svg+xml;charset=utf-8," + encodeURIComponent(paperPrint(theme, name, storefront.cover_art)) }));
 }
 
 function shopContact(contact) {

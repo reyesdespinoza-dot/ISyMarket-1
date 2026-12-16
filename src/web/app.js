@@ -898,6 +898,9 @@ function sellPanel() {
         ...rowBody("store", "Estudio CoDIA IA", "Requiere una API key")),
       h("a", { class: "account-row", href: "/facil" },
         ...rowBody("pen", "Modo Fácil", "Arma tu tienda paso a paso, sin API key"))),
+    Object.keys(store.accounts || {}).length ? h("button", {
+      type: "button", class: "ghost", id: "seller-panel", onclick: () => route("business"),
+    }, token() ? "Panel de vendedor" : "Retomar mi tienda") : null,
     !token() ? h("p", { class: "meta", style: "margin-top:16px" }, "¿Aún no tienes cuenta? ", h("button", { class: "ghost", style: "padding:0 4px;min-height:auto", onclick: (e) => loginDialog(e.currentTarget) }, "Ingresa aquí"), ".") : null);
 }
 function accountPanel() {

@@ -67,7 +67,8 @@ try {
   await page.getByText("Ofertas").waitFor();
   await page.screenshot({ path: join(out, "2_task.png"), fullPage: true });
   const taskText = await page.locator("#view").innerText();
-  await page.click('nav button[data-view="contracts"]');
+  await page.click("#account-entry");
+  await page.getByRole("button", { name: /Mis contratos/ }).click();
   await page.locator(".card.click").first().click();
   await page.getByRole("button", { name: "Ver contenido (no confiable)" }).click();
   await page.locator("pre.untrusted").waitFor();
