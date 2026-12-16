@@ -319,7 +319,7 @@ export function whatsappFullNumber(raw, countryId) {
     return wa.length === 10 ? "52" + wa : wa;
   }
   const country = whatsappCountry(countryId);
-  if (wa.startsWith(country.cc)) return wa;
+  if (wa.startsWith(country.cc) && !country.localLens.includes(wa.length)) return wa;
   const full = country.cc + wa;
   return full.length >= 10 && full.length <= 15 ? full : "";
 }

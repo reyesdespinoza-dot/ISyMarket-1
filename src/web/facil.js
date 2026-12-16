@@ -19,6 +19,8 @@ import {
   cleanWhatsAppDigits,
   splitWhatsAppNumber,
   WHATSAPP_DEFAULT_COUNTRY,
+  WHATSAPP_COUNTRIES,
+  whatsappCountry,
   whatsappFullNumber,
   clampCropPan,
   clampCropZoom,
@@ -534,6 +536,10 @@ let previousVisual;
 async function syncToServerNow({ createIfMissing = false, strict = false } = {}) {
   const visual = visualFields();
   const name = visual.name.trim();
+  if (!state.editMode && state.step === 1 && document.querySelector(".business-contact input:invalid")) {
+    setSaveStatus("local", "Guardado aquí");
+    return null;
+  }
   if (name.length < 2) return null;
   const acc = await ensureServerAccount().catch(error => { if (strict) throw error; return null; });
   if (!acc) {
@@ -1214,6 +1220,98 @@ function renderGiroSearch() {
   return h("div", { class: "field giro-search" }, h("label", { for: "f-giro" }, "¿A qué te dedicas?"), input, choices);
 }
 
+function businessContactFields(contact) {
+  const country = h("select", { id: "f-wa-country", class: "input", "aria-label": "País y lada de WhatsApp" },
+    WHATSAPP_COUNTRIES.map(c => h("option", { value: c.id, selected: c.id === contact.whatsapp_country }, "+" + c.cc + " · " + c.label)));
+  const phone = h("input", { id: "f-wa", class: "input", type: "tel", inputmode: "tel",
+    autocomplete: "tel-national", maxlength: 24, value: contact.whatsapp, placeholder: whatsappCountry(country.value).example });
+  function updatePhone(event) {
+    const digits = cleanWhatsAppDigits(phone.value);
+    const selected = whatsappCountry(country.value);
+    const pasted = splitWhatsAppNumber(digits, "");
+    if (pasted.country && (phone.value.trim().startsWith("+") ||
+        (pasted.country === selected.id && !selected.localLens.includes(digits.length)))) {
+      country.value = pasted.country;
+      phone.value = pasted.local;
+    }
+    const c = whatsappCountry(country.value);
+    phone.placeholder = c.example;
+    contact.whatsapp_country = c.id;
+    contact.whatsapp = cleanWhatsAppDigits(phone.value);
+    phone.setCustomValidity(phone.value && !c.localLens.includes(contact.whatsapp.length)
+      ? "Revisa el número de WhatsApp de " + c.label + ". Ejemplo " + c.example : "");
+    if (event) scheduleServerSync();
+  }
+  updatePhone();
+  country.addEventListener("change", updatePhone);
+  phone.addEventListener("input", updatePhone);
+
+  const domains = ["gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "live.com", "outlook.es", "hotmail.es"];
+  const list = h("div", { id: "email-domains", class: "email-domains", role: "listbox", hidden: true, "aria-label": "Correos sugeridos" });
+  const email = h("input", { id: "f-email", class: "input", type: "email", maxlength: 120,
+    autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "nombre@gmail.com",
+    value: contact.email, role: "combobox", "aria-autocomplete": "list", "aria-controls": list.id, "aria-expanded": "false" });
+  let current = -1;
+  function close() {
+    current = -1;
+    list.hidden = true;
+    email.setAttribute("aria-expanded", "false");
+    email.removeAttribute("aria-activedescendant");
+  }
+  function saveEmail(sync = true) {
+    contact.email = email.value.trim();
+    email.setCustomValidity(contact.email && !/^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i.test(contact.email)
+      ? "Escribe un correo completo, por ejemplo nombre@gmail.com." : "");
+    if (sync) scheduleServerSync();
+  }
+  saveEmail(false);
+  function choose(value) {
+    email.value = value;
+    saveEmail();
+    close();
+  }
+  function suggest() {
+    close();
+    const [name, prefix = "", extra] = email.value.trim().split("@");
+    if (!name || /\s/.test(name) || extra !== undefined || domains.includes(prefix.toLowerCase())) return;
+    const matches = domains.filter(domain => domain.startsWith(prefix.toLowerCase()) && name.length + domain.length < 120);
+    if (!matches.length) return;
+    list.replaceChildren(...matches.map((domain, i) => {
+      const value = name + "@" + domain;
+      return h("div", { role: "option", id: "email-option-" + i, "aria-selected": "false",
+        onmousedown: e => e.preventDefault(), onclick: () => choose(value) }, name, h("strong", {}, "@" + domain));
+    }));
+    list.hidden = false;
+    email.setAttribute("aria-expanded", "true");
+  }
+  email.addEventListener("input", () => { saveEmail(); suggest(); });
+  email.addEventListener("focus", suggest);
+  email.addEventListener("blur", close);
+  email.addEventListener("keydown", e => {
+    if (e.key === "Escape") return close();
+    if (e.key === "Enter" && !list.hidden && current >= 0) {
+      e.preventDefault();
+      return choose(list.children[current].textContent);
+    }
+    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    if (list.hidden) suggest();
+    if (list.hidden) return;
+    e.preventDefault();
+    const n = list.children.length;
+    list.children[current]?.setAttribute("aria-selected", "false");
+    current = e.key === "ArrowDown" ? (current + 1) % n : current <= 0 ? n - 1 : current - 1;
+    const option = list.children[current];
+    option.setAttribute("aria-selected", "true");
+    email.setAttribute("aria-activedescendant", option.id);
+    option.scrollIntoView({ block: "nearest" });
+  });
+  return h("div", { class: "business-contact" },
+    h("div", { class: "field" }, h("label", { for: phone.id }, "WhatsApp"),
+      h("div", { class: "wa-country-row" }, country, phone)),
+    h("div", { class: "field" }, h("label", { for: email.id }, "Correo electrónico"), email, list),
+    h("p", { class: "field-hint" }, "Estos datos son opcionales y se mostrarán en tu tienda al publicar."));
+}
+
 function renderStep1() {
   const d = state.draft;
   const listeningName = state.listeningField === "name";
@@ -1251,6 +1349,7 @@ function renderStep1() {
     ),
 
     renderGiroSearch(),
+    businessContactFields(d.contact),
   );
 }
 
@@ -3949,6 +4048,11 @@ async function boot() {
 
   // Enter the next panel at its heading, even from the bottom of a long form.
   const goToStep = (step) => {
+    if (!state.editMode && state.step === 1 && step > 1) {
+      for (const field of document.querySelectorAll(".business-contact input")) {
+        if (!field.reportValidity()) return;
+      }
+    }
     if (step > 3 && wizardBatchKind) {
       toast("Guarda o cancela el lote antes de continuar.");
       return;

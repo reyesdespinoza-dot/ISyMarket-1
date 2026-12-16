@@ -307,6 +307,12 @@ h1[tabindex="-1"]:focus:not(:focus-visible), h1[tabindex="-1"]:focus { outline: 
 .input-error { font-size: 13px; color: var(--danger); font-weight: 500; margin: 0; }
 
 /* WhatsApp con lada y país: selector + número en una fila */
+.business-contact { display: grid; gap: 16px; min-width: 0; }
+.business-contact .field, .business-contact .field-hint { margin: 0; min-width: 0; }
+.email-domains { max-height: 180px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); }
+.email-domains [role=option] { padding: 11px 14px; min-height: 44px; cursor: pointer; overflow-wrap: anywhere; color: var(--ink); }
+.email-domains strong { color: var(--acc-ink); }
+.email-domains [role=option]:is(:hover,[aria-selected=true]) { background: var(--acc-soft); }
 .wa-country-row { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
 .wa-country-row select.input { flex: 0 1 44%; max-width: 230px; min-width: 0; }
 .wa-country-row input.input { flex: 1 1 180px; min-width: 0; }

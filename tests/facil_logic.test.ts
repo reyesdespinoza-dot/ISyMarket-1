@@ -245,6 +245,7 @@ describe("Modo Fácil pure logic", () => {
     // Con país: la lada se antepone salvo que ya venga.
     expect(whatsappFullNumber("55 1234 5678", "mx")).toBe("525512345678");
     expect(whatsappFullNumber("415 555 2671", "us")).toBe("14155552671");
+    expect(whatsappFullNumber("52 1234 5678", "mx")).toBe("525212345678");
     expect(whatsappFullNumber("14155552671", "us")).toBe("14155552671");
     expect(whatsappFullNumber("2234 5678", "gt")).toBe("50222345678");
     expect(whatsappFullNumber("612 345 678", "es")).toBe("34612345678");

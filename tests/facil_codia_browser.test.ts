@@ -3,6 +3,55 @@ import { chromium } from "playwright-core";
 import { CONSENT_VERSION } from "../src/web/avisos.js";
 import { harness } from "./helpers";
 
+test("Modo Fácil guarda WhatsApp con lada y completa el correo en el paso 1", async () => {
+  const h = harness(undefined, { webDir: `${import.meta.dir}/../src/web` });
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: h.app });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || (process.platform === "win32"
+    ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "/usr/bin/google-chrome") });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    page.setDefaultTimeout(6000);
+    await page.addInitScript(version => {
+      if (window === window.top) localStorage.setItem("ism.consent", JSON.stringify({ version, terms: true, cookies: { essential: true } }));
+    }, CONSENT_VERSION);
+    await page.goto(`http://127.0.0.1:${server.port}/facil?guia=0`);
+    expect(await page.inputValue("#f-wa-country")).toBe("mx");
+    await page.fill("#f-wa", "+52 55 1234 5678");
+    expect(await page.inputValue("#f-wa")).toBe("5512345678");
+    await page.fill("#f-email", "ventas");
+    expect(await page.locator("#email-domains [role=option]").allTextContents()).toContain("ventas@hotmail.com");
+    await page.fill("#f-email", "ventas@out");
+    await page.tap("#email-option-0");
+    expect(await page.inputValue("#f-email")).toBe("ventas@outlook.com");
+    await page.fill("#f-email", "ventas@g");
+    await page.press("#f-email", "ArrowDown");
+    await page.press("#f-email", "Enter");
+    expect(await page.inputValue("#f-email")).toBe("ventas@gmail.com");
+    await page.selectOption("#f-wa-country", "gt");
+    await page.click("#next-btn");
+    expect(await page.locator("#f-wa").isVisible()).toBe(true);
+    await page.fill("#f-wa", "2234 5678");
+    const saved = page.waitForResponse(r => r.url().endsWith("/v1/sites") && r.request().method() === "POST");
+    await page.fill("#f-name", "Pan de prueba");
+    const response = await saved;
+    expect(response.ok()).toBe(true);
+    expect(response.request().postDataJSON().contact).toMatchObject({ whatsapp: "50222345678", email: "ventas@gmail.com" });
+    await page.waitForFunction(() => document.querySelector("#save-status")?.textContent === "Guardado");
+    await page.reload();
+    expect(await page.inputValue("#f-wa-country")).toBe("gt");
+    expect(await page.inputValue("#f-wa")).toBe("22345678");
+    expect(await page.inputValue("#f-email")).toBe("ventas@gmail.com");
+    await page.fill("#f-email", "ventas@mitienda.mx");
+    await page.click("#next-btn");
+    await page.waitForSelector(".style-grid");
+  } finally {
+    await browser.close();
+    await server.stop(true);
+    h.app.close();
+    h.db.close();
+  }
+}, 30000);
+
 test("Desde CoDIA se usa el catálogo de Modo Fácil y Guardar avanza a Cobros", async () => {
   const h = harness(undefined, { webDir: `${import.meta.dir}/../src/web` });
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: h.app });
