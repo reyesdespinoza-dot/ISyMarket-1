@@ -1442,21 +1442,22 @@ body.edit-mode .progress-track { display: none; }
 .giro-options button:hover, .giro-options button[aria-selected="true"] { border-color: var(--acc); background: var(--sunken); }
 
 @media (max-width: 980px) {
-  html:has(body:not(.edit-mode)) { scroll-padding-top: calc(100dvh / 3 + 12px); }
-  body:not(.edit-mode) .top-bar { position: relative; }
-  body:not(.edit-mode) .workspace { display: flex; flex-direction: column; }
-  body:not(.edit-mode) #preview-col {
+  html:has(body:is(:not(.edit-mode), .from-codia)) { scroll-padding-top: calc(100dvh / 3 + 12px); }
+  body:is(:not(.edit-mode), .from-codia) .top-bar { position: relative; }
+  body:is(:not(.edit-mode), .from-codia) .workspace { display: flex; flex-direction: column; }
+  body:is(:not(.edit-mode), .from-codia) #preview-col {
     display: flex; order: -1; position: sticky; inset: auto; top: 0; z-index: 24;
     height: calc(100dvh / 3); flex: none;
     border-left: 0; border-bottom: 1px solid var(--line-strong); box-shadow: var(--shadow-1);
   }
-  body:not(.edit-mode) .preview-bar { padding: 5px 14px; }
-  body:not(.edit-mode) #preview-hint,
-  body:not(.edit-mode) .preview-controls,
-  body:not(.edit-mode) #mobile-preview-btn { display: none; }
-  body:not(.edit-mode) .preview-stage { padding: 4px 10px 7px; }
-  body:not(.edit-mode) .device-frame iframe { mask-image: none; }
-  body:not(.edit-mode) .preview-stage .device-frame::after { display: none; }
+  body:is(:not(.edit-mode), .from-codia) .preview-bar { padding: 5px 14px; }
+  body:is(:not(.edit-mode), .from-codia) #preview-hint,
+  body:is(:not(.edit-mode), .from-codia) .preview-controls,
+  body:is(:not(.edit-mode), .from-codia) #mobile-preview-btn,
+  body.from-codia .step-footer { display: none; }
+  body:is(:not(.edit-mode), .from-codia) .preview-stage { padding: 4px 10px 7px; }
+  body:is(:not(.edit-mode), .from-codia) .device-frame iframe { mask-image: none; }
+  body:is(:not(.edit-mode), .from-codia) .preview-stage .device-frame::after { display: none; }
 }
 
 .market-art-grid { grid-template-columns: repeat(auto-fit, minmax(102px, 1fr)); }
@@ -1467,9 +1468,29 @@ body.edit-mode .progress-track { display: none; }
 .wizard-photo-control { display: grid; gap: 4px; }
 .wizard-photo-control button { min-height: 44px; white-space: normal; }
 
-.wizard-catalog-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.wizard-catalog-button { min-height: 48px; justify-content: center; display: flex; align-items: center; gap: 7px; white-space: normal; }
-.wizard-catalog-button[aria-pressed="true"] { border-color: var(--acc); background: var(--sunken); }
+.catalog-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+.catalog-controls .step-head h1 { margin: 0; }
+.catalog-more summary { cursor: pointer; padding-block: 12px; color: var(--acc-ink); font-size: var(--t-sm); }
+.wizard-catalog-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
+.wizard-catalog-button {
+  min-width: 0; min-height: 48px; display: flex; align-items: center; white-space: normal;
+  padding: var(--s-3); justify-content: flex-start; text-align: left; line-height: 1.35; gap: var(--s-3);
+}
+.wizard-catalog-button[aria-pressed="true"] { border-color: var(--acc); background: var(--tint-mint); }
+@media (max-width: 980px) {
+  .wizard-catalog-button { font-size: .875rem; padding-inline: 8px; gap: 6px; }
+  body.from-codia .builder-col { padding-block: var(--s-3) var(--s-5); gap: var(--s-2); }
+  body.from-codia #guide-overlay-host:empty, body.from-codia #step-counter { display: none; }
+  body.from-codia .edit-navigation { margin-bottom: 0; }
+  body.from-codia .step-nav { justify-content: space-between; padding-inline: 0; margin-inline: 0; }
+  body.from-codia .step-link { align-items: center; }
+  body.from-codia .builder-meta {
+    grid-template-areas: "info actions";
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  body.from-codia #save-status { white-space: normal; }
+  body.from-codia #visual-editor-link { grid-area: actions; }
+}
 .catalog-balls { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; width: 19px; justify-content: center; align-content: center; flex: 0 0 19px; color: var(--acc-ink); }
 .catalog-balls i { width: 5px; height: 5px; border-radius: 50%; background: radial-gradient(circle at 30% 28%, color-mix(in srgb, currentColor 50%, white), currentColor 55%); }
 .catalog-balls i:only-child { width: 12px; height: 12px; grid-column: 1 / -1; justify-self: center; }
@@ -1504,31 +1525,23 @@ body:not(.edit-mode) {
     font: 600 var(--t-lg)/1.4 var(--font-ui);
     letter-spacing: normal;
   }
-  & :is(.market-art-grid, .wizard-photo-actions, .wizard-catalog-actions, .style-grid, .color-grid) {
+  & :is(.market-art-grid, .wizard-photo-actions, .style-grid, .color-grid) {
     gap: var(--s-2);
   }
-  & :is(.market-art-grid button, .wizard-catalog-button, .wizard-photo-control button, .choice-card, .color-btn) {
+  & :is(.market-art-grid button, .wizard-photo-control button, .choice-card, .color-btn) {
     border-radius: var(--r-md);
     min-width: 0;
   }
-  & :is(.market-art-grid button, .wizard-catalog-button)[aria-pressed="true"] {
+  & .market-art-grid button[aria-pressed="true"] {
     background: var(--tint-mint);
     border-color: var(--acc);
   }
-  & .wizard-catalog-button {
-    padding: var(--s-3);
-    justify-content: flex-start;
-    text-align: left;
-    line-height: 1.35;
-    gap: var(--s-3);
-  }
-  & .wizard-catalog-actions + .field-help { margin: 0; }
+
 }
 @media (max-width: 980px) {
   body:not(.edit-mode) {
     & .step-nav { justify-content: space-between; margin-inline: 0; padding-inline: 0; }
     & .hours-special-add { white-space: normal; text-align: left; max-width: 100%; }
-    & .wizard-catalog-actions { grid-auto-rows: 1fr; }
     & .builder-col { padding-top: var(--s-3); gap: var(--s-3); }
     & .builder-meta { row-gap: var(--s-1); }
     & .meta-info { flex-flow: row wrap; justify-content: space-between; align-items: center; }
@@ -1537,7 +1550,6 @@ body:not(.edit-mode) {
     & .meta-actions .text-action { padding-inline: 6px; }
     & .step-container { gap: var(--s-4); }
     & .progress-track { height: 4px; }
-    & .wizard-catalog-button { font-size: .875rem; padding-inline: 8px; gap: 6px; }
     & .wizard-photo-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     & .wizard-photo-control button { padding-inline: 6px; font-size: .875rem; }
   }

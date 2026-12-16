@@ -117,7 +117,6 @@ const state = {
   editSection: "perfil",
   photoGuideOpen: false,
   photoInfoRole: null, // ⓘ activo por foto: "logo" | "cover" | null
-  productsHelpOpen: false, // tarjeta «Consejos de CoDIA» en Productos
   profileCrop: null, // encuadre activo: { role, src, w, h, zoom, tx, ty, saving }
   productsFingerprint: null, // huella del catálogo: Perfil solo se guarda si NO cambió
   newOfferKind: "product",
@@ -364,7 +363,11 @@ function getCatalogImportWidget(fixedKind = null) {
           const loaded = await hydrateExistingSite(siteId);
           const current = fixedKind && wizardBatchKind === fixedKind && state.siteId === siteId;
           if (current) wizardBatchKind = null;
-          if (current && advance && state.step === 3 && loaded) {
+          if (current && advance && loaded && state.editMode && state.editSection === "productos") {
+            selectEditSection("cobro");
+            $(".step-head h1")?.focus({ preventScroll: true });
+            window.scrollTo(0, 0);
+          } else if (current && advance && loaded && !state.editMode && state.step === 3) {
             state.step = 4;
             saveLocalState();
             renderAll();
@@ -382,7 +385,7 @@ function getCatalogImportWidget(fixedKind = null) {
           if (synced !== siteId || !state.account?.token) throw new Error("No pude guardar los cambios previos de esta tienda.");
         },
         privateSku: state.config.seller_skus,
-        uploadPhoto: (fixedKind || state.config.catalog_batch) ? async (file) => {
+        uploadPhoto: (fixedKind || (!state.editMode && state.config.catalog_batch)) ? async (file) => {
           const data = new FormData();
           data.append("file", file);
           data.append("role", "product");
@@ -458,7 +461,7 @@ async function updatePreview() {
     toast("No se pudo cargar el diseño guardado. Abre el editor visual para revisarlo.");
   }
   html ??= renderLocalPreviewHtml(draft);
-  if (!state.editMode && compactPreview.matches) {
+  if ((!state.editMode || state.fromCodia) && compactPreview.matches) {
     html = html.replace("</head>", `<style>
       .wrap{padding-top:8px}
       .wrap>.head{margin-bottom:8px}
@@ -983,6 +986,10 @@ async function refreshPayoutAccountStatus() {
 
 async function publishStoreNow() {
   if (state.publishing) return;
+  if (wizardBatchKind) {
+    toast("Guarda o cancela el lote antes de publicar.");
+    return;
+  }
   if (!state.editMode) {
     const zones = state.draft.contact.delivery_zones || [];
     if (validDeliveryZones(zones).length !== zones.length) {
@@ -2449,13 +2456,13 @@ function renderProductEditorForm() {
     };
   }
   const pd = state.productDraft;
-  const editMode = state.editMode;
+  const canChangeKind = state.editMode && !isNew;
   let tempImage = pd.image;
 
-  const nameInp = h("input", { id: "p-name", class: "input", required: !editMode, minlength: 2, placeholder: "Ej. 4 tacos al pastor", value: pd.name, oninput: (e) => { pd.name = e.target.value; paintSuggestions(); } });
+  const nameInp = h("input", { id: "p-name", class: "input", required: true, minlength: 2, placeholder: "Ej. 4 tacos al pastor", value: pd.name, oninput: (e) => { pd.name = e.target.value; paintSuggestions(); } });
   const priceInp = h("input", {
     id: "p-price",
-    class: "input", required: !editMode,
+    class: "input", required: true,
     inputmode: "decimal",
     placeholder: "Ej. 85 o 0.01",
     value: pd.price,
@@ -2466,10 +2473,10 @@ function renderProductEditorForm() {
   // visible en el campo de texto: sin pérdida, siempre editable.
   const initialCat = String(pd.category || "");
   const categoryOptions = [...PRODUCT_CATEGORY_LABELS, "Otra"];
-  if (editMode && initialCat && !categoryOptions.includes(initialCat)) categoryOptions.push(initialCat);
+  if (!isNew && initialCat && !categoryOptions.includes(initialCat)) categoryOptions.push(initialCat);
   const normalizeCategory = (value) => categoryOptions.includes(value) ? value : "Otra";
   const catSel = h("select", {
-    id: "p-cat", class: "input", required: !editMode,
+    id: "p-cat", class: "input", required: true,
     onchange: (e) => { pd.category = e.target.value; pd.categoryChosen = true; paintSuggestions(); },
   },
     h("option", { value: "", selected: !initialCat }, "Selecciona una categoría"),
@@ -2494,7 +2501,7 @@ function renderProductEditorForm() {
       tagline: state.draft.tagline || "",
     });
     const rows = [];
-    if (!editMode && isNew && !pd.categoryChosen && pd.name.trim().length >= 2) {
+    if (isNew && !pd.categoryChosen && pd.name.trim().length >= 2) {
       setCategory(sg.category || "Otra");
     }
     const currentCat = String(pd.category || "").trim();
@@ -2530,9 +2537,9 @@ function renderProductEditorForm() {
 
   const stockInp = h("input", {
     id: "p-stock",
-    class: "input", required: !editMode && pd.kind === "product",
+    class: "input", required: pd.kind === "product",
     inputmode: "numeric",
-    placeholder: "Ej. 12 (vacío = sin límite)",
+    placeholder: "Ej. 12",
     value: pd.stock,
     oninput: (e) => { pd.stock = e.target.value; },
   });
@@ -2540,7 +2547,7 @@ function renderProductEditorForm() {
     ...PRODUCT_CONDITIONS.map((c) => h("option", { value: c.id, selected: pd.condition === c.id }, c.label)),
   );
   const stockConditionHost = h("div", { class: "form-two stock-condition", id: "p-stock-condition", hidden: pd.kind === "service" },
-    h("div", { class: "field" }, h("label", { for: "p-stock" }, editMode ? "Stock disponible (opcional)" : "🔒 Stock disponible"), stockInp),
+    h("div", { class: "field" }, h("label", { for: "p-stock" }, "🔒 Stock disponible"), stockInp),
     h("div", { class: "field" }, h("label", { for: "p-condition" }, "Condición"), conditionSel),
   );
   const pickupHost = h("label", { class: "check-line", hidden: pd.kind === "service" }, pickupChk, h("span", {}, "Solo para recoger en tienda o consumo en local"));
@@ -2553,6 +2560,7 @@ function renderProductEditorForm() {
       onchange: () => {
         pd.kind = "product";
         state.newOfferKind = "product";
+        stockInp.required = true;
         stockConditionHost.hidden = false;
         pickupHost.hidden = false;
         paintSuggestions();
@@ -2570,6 +2578,7 @@ function renderProductEditorForm() {
         pd.condition = "nuevo";
         stockInp.value = "";
         conditionSel.value = "nuevo";
+        stockInp.required = false;
         stockConditionHost.hidden = true;
         pickupHost.hidden = true;
         paintSuggestions();
@@ -2647,7 +2656,7 @@ function renderProductEditorForm() {
       return;
     }
     const stockCheck = parseStockAmount(kind === "service" ? "" : stockInp.value);
-    if (!stockCheck.ok || (!editMode && kind === "product" && stockCheck.amount === null)) {
+    if (!stockCheck.ok || (kind === "product" && stockCheck.amount === null)) {
       keepDraft();
       state.productError = stockCheck.error || "Escribe el stock disponible.";
       renderStep();
@@ -2688,14 +2697,14 @@ function renderProductEditorForm() {
   return h("form", { class: "product-form", onsubmit: saveProduct },
     h("strong", {}, isNew ? (pd.kind === "service" ? "Nuevo servicio" : "Nuevo producto") : `Editando: ${existing?.name || "Producto"}`),
     state.productError ? h("div", { class: "input-error", role: "alert" }, state.productError) : null,
-    editMode ? h("div", { class: "field" }, kindRadios) : null,
+    canChangeKind ? h("div", { class: "field" }, kindRadios) : null,
     h("div", { class: "form-two" },
-      h("div", { class: "field" }, h("label", { for: "p-name" }, editMode ? "Nombre" : "🔒 Nombre"), nameInp),
-      h("div", { class: "field" }, h("label", { for: "p-price" }, editMode ? "Precio ($ MXN)" : "🔒 Precio ($ MXN)"), priceInp),
+      h("div", { class: "field" }, h("label", { for: "p-name" }, "🔒 Nombre"), nameInp),
+      h("div", { class: "field" }, h("label", { for: "p-price" }, "🔒 Precio ($ MXN)"), priceInp),
     ),
     suggBox,
     h("div", { class: "form-two" },
-      h("div", { class: "field" }, h("label", { for: "p-cat" }, editMode ? "Categoría" : "🔒 Categoría"), catSel),
+      h("div", { class: "field" }, h("label", { for: "p-cat" }, "🔒 Categoría"), catSel),
       h("div", { class: "field" }, h("label", { for: "p-vars" }, "Variantes (opcional)"), varsInp,
         h("span", { class: "field-help" }, "Tallas, sabores, colores o presentaciones, separadas por comas.")),
     ),
@@ -2742,6 +2751,10 @@ function wizardCatalogButtons() {
     $("#p-name")?.focus();
   };
   const openBatch = (kind) => runImportHandler(async () => {
+    if (state.editMode && (!state.account?.token || !state.siteId)) {
+      toast("Entra con la cuenta de tu tienda para cargar el lote.", "error");
+      return;
+    }
     if (!state.siteId && !await syncToServer({ createIfMissing: true })) {
       toast("Escribe el nombre de tu tienda antes de cargar publicaciones.", "error");
       return;
@@ -2768,12 +2781,11 @@ function deliverySummary(p) {
   return p.shippable === false && normalizeOfferKind(p.kind) === "product" ? "Solo en tienda" : null;
 }
 
-function renderStep3() {
-  const products = state.draft.products || [];
+function catalogControls() {
   const editing = state.editingProductIdx !== null;
   const batch = !editing && wizardBatchKind ? getCatalogImportWidget(wizardBatchKind) : null;
 
-  return h("div", { class: "step-container" },
+  return h("div", { class: "catalog-controls" },
     h("div", { class: "step-head" }, h("h1", { tabindex: "-1" }, "Producto/Servicio")),
     !editing ? wizardCatalogButtons() : null,
     editing ? renderProductEditorForm() : null,
@@ -2784,7 +2796,15 @@ function renderStep3() {
         wizardBatchKind = null;
         renderAll();
       } }, "Cancelar lote")) : null,
-    products.length === 0 && !editing && !batch
+  );
+}
+
+function renderStep3() {
+  const products = state.draft.products || [];
+  const editing = state.editingProductIdx !== null;
+  return h("div", { class: "step-container" },
+    catalogControls(),
+    products.length === 0 && !editing && !wizardBatchKind
       ? h("p", { class: "field-help" }, "Tu catálogo todavía está vacío.")
       : h("div", { class: "product-list" },
           ...products.map((p, idx) => {
@@ -2874,67 +2894,22 @@ function renderStep3() {
 }
 
 /** Consejos prácticos de CoDIA para llenar fichas que venden (tarjeta plegable). */
-function renderProductsHelpCard(showImport) {
-  if (!state.productsHelpOpen) return null;
-  return h("section", { class: "photo-info-card products-help-card", id: "products-help-card", role: "region", "aria-labelledby": "products-help-title" },
-    h("div", { class: "photo-guide-head" },
-      h("h2", { id: "products-help-title" }, "Consejos de CoDIA para tus fichas"),
-      h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => { state.productsHelpOpen = false; renderStep(); } }, "Cerrar"),
-    ),
-    h("ul", {},
-      h("li", {}, h("b", {}, "Nombre claro"), ": lo que el cliente busca, sin claves raras («Concha de coco», no «CONX»)."),
-      h("li", {}, h("b", {}, "Precio completo"), ": con centavos (16.00, no 16.5). Se guarda en pesos mexicanos."),
-      h("li", {}, h("b", {}, "Foto"), ": cada ficha con foto vende más; súbela o usa «Foto con IA» en el editor de la ficha."),
-      h("li", {}, h("b", {}, "Descripción corta"), ": qué es y por qué conviene; el beneficio se lee primero."),
-      h("li", {}, h("b", {}, "Stock"), ": solo en productos físicos; los servicios van sin límite."),
-      showImport
-        ? h("li", {}, h("b", {}, "¿Muchos productos?"), " Usa «Cargar varios»: descarga la plantilla, llénala en Excel y súbela. Nada se guarda hasta confirmar.")
-        : h("li", {}, h("b", {}, "Poco a poco"), ": agrega primero tus 3–5 fichas estrella; el resto puede esperar."),
-    ),
-  );
+function renderProductsHelpCard() {
+  return h("p", { class: "field-help" },
+    "Usa un nombre claro, indica el precio en pesos y muestra lo que incluye cada publicación. Si ya tienes tu catálogo en Excel, también puedes importar un CSV.");
 }
 
 function renderEditProducts() {
   const products = state.draft.products || [];
   const editing = state.editingProductIdx !== null;
-  // «Cargar varios» solo con sitio en el servidor (los endpoints son del sitio)
-  // y sin ficha abierta en el editor: no se compite con una edición en curso.
-  const importWidget = editing ? null : getCatalogImportWidget();
   return h("div", { class: "step-container edit-panel" },
-    h("div", { class: "step-head" },
-      h("h1", { tabindex: "-1" }, "Productos y servicios"),
-      h("p", {}, "Edita una ficha o agrega varias al catálogo."),
-    ),
-    h("div", { class: "product-toolbar" },
-      h("button", {
-        type: "button",
-        class: "btn-primary",
-        id: "add-product-btn",
-        onclick: () => { state.editingProductIdx = -1; state.newOfferKind = "product"; state.productDraft = null; state.productError = ""; renderStep(); },
-      }, "Agregar producto"),
-      h("button", {
-        type: "button",
-        class: "btn-secondary",
-        id: "add-service-btn",
-        onclick: () => { state.editingProductIdx = -1; state.newOfferKind = "service"; state.productDraft = null; state.productError = ""; renderStep(); },
-      }, "Agregar servicio"),
-      h("button", {
-        type: "button",
-        class: "btn-secondary btn-sm",
-        "aria-expanded": state.productsHelpOpen ? "true" : "false",
-        "aria-controls": "products-help-card",
-        onclick: () => { state.productsHelpOpen = !state.productsHelpOpen; renderStep(); },
-      }, state.productsHelpOpen ? "Ocultar consejos" : "Consejos de CoDIA"),
-      h("span", { class: "field-help" }, `${products.length} ficha${products.length === 1 ? "" : "s"} en tu catálogo`),
-    ),
-    renderProductsHelpCard(Boolean(importWidget)),
-    editing ? renderProductEditorForm() : null,
-    importWidget,
-    products.length === 0 && !editing
-      ? h("div", { class: "card-box" },
-          h("strong", {}, "Tu catálogo todavía está vacío"),
-          h("span", { class: "field-help" }, "Presiona “Agregar producto” o “Agregar servicio” para escribir tu primera ficha."),
-        )
+    catalogControls(),
+    !editing && !wizardBatchKind ? h("details", { class: "catalog-more" },
+      h("summary", {}, "Consejos y carga por archivo"),
+      renderProductsHelpCard(),
+      getCatalogImportWidget()) : null,
+    products.length === 0 && !editing && !wizardBatchKind
+      ? h("p", { class: "field-help" }, "Tu catálogo todavía está vacío.")
       : h("div", { class: "product-list" },
           ...products.map((p, idx) => {
             const isPaused = p.active === false;
@@ -3717,6 +3692,24 @@ async function hydrateExistingSite(siteId) {
   } catch { return false; }
 }
 
+function selectEditSection(section) {
+  // Cambiar de sección descarta el encuadre en curso (sin perder la foto actual).
+  if (typeof state.profileCrop?.src === "string" && state.profileCrop.src.startsWith("blob:")) URL.revokeObjectURL(state.profileCrop.src);
+  state.profileCrop = null;
+  state.editSection = section;
+  state.editingProductIdx = null;
+  state.productDraft = null;
+  state.productError = "";
+  state.photoGuideOpen = false;
+  state.photoInfoRole = null;
+  try {
+    const url = new URL(location.href);
+    url.searchParams.set("seccion", state.editSection);
+    history.replaceState(null, "", url);
+  } catch {}
+  renderAll();
+}
+
 async function boot() {
   const resumeDraft = loadLocalState();
 
@@ -3745,6 +3738,8 @@ async function boot() {
     if (!Number.isNaN(fakeToday.getTime())) holidayToday = fakeToday;
   }
   state.editMode = params.get("editar") === "1";
+  state.fromCodia = state.editMode && params.get("desde") === "codia";
+  document.body.classList.toggle("from-codia", state.fromCodia);
   if (state.editMode) {
     const navigation = $("#edit-navigation");
     const backLink = $("#edit-back");
@@ -3832,7 +3827,7 @@ async function boot() {
       const target = event.currentTarget.href;
       if (!state.siteId || !state.account?.token) return toast("Abre la edición desde tu tienda para entrar a Studio.");
       if (state.publishing) return toast("Espera a que termine la publicación.");
-      if (state.editingProductIdx !== null) return toast("Guarda o cancela la edición del producto antes de abrir Studio.");
+      if (wizardBatchKind || state.editingProductIdx !== null) return toast("Guarda o cancela la edición del catálogo antes de abrir Studio.");
       if (state.payoutInput.clabe || state.payoutInput.peyAccountId) return toast("Guarda o borra los datos pendientes de Cobro antes de abrir Studio.");
       // Finish pending edits without publishing or rewriting a store just to navigate.
       await syncQueue;
@@ -3870,22 +3865,12 @@ async function boot() {
   $("#step-nav")?.addEventListener("click", (e) => {
     const editBtn = e.target.closest("[data-edit-section]");
     if (editBtn && state.editMode) {
-      // Cambiar de sección descarta el encuadre en curso (sin perder la foto actual).
-      if (typeof state.profileCrop?.src === "string" && state.profileCrop.src.startsWith("blob:")) URL.revokeObjectURL(state.profileCrop.src);
-      state.profileCrop = null;
-      state.editSection = editBtn.dataset.editSection;
-      state.editingProductIdx = null;
-      state.productDraft = null;
-      state.productError = "";
-      state.photoGuideOpen = false;
-      state.photoInfoRole = null;
-      state.productsHelpOpen = false;
-      try {
-        const url = new URL(location.href);
-        url.searchParams.set("seccion", state.editSection);
-        history.replaceState(null, "", url);
-      } catch {}
-      renderAll();
+      if (wizardBatchKind || state.editingProductIdx !== null) {
+        toast("Guarda o cancela la publicación antes de cambiar de sección.");
+        $(".product-form")?.reportValidity();
+        return;
+      }
+      selectEditSection(editBtn.dataset.editSection);
       return;
     }
     const stepBtn = e.target.closest(".step-link");
