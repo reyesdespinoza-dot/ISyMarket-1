@@ -5,6 +5,7 @@ import {
   clampCropPan,
   clampCropZoom,
   cropDisplayMetrics,
+  fitPhoto,
   cropSourceRect,
   cropZoomAbout,
   productsSyncFingerprint,
@@ -270,6 +271,18 @@ describe("Editor posterior: carga HEIC y vitrinas publicadas", () => {
     expect(new TextDecoder().decode(stored.content)).not.toContain("Comprar en ISyMarket");
     h.db.close();
   });
+});
+
+test("Foto completa centra las cuatro esquinas sin distorsión en portada y catálogo", () => {
+  for (const [fw, fh, iw, ih] of [[1600, 900, 360, 820], [320, 320, 3000, 450], [440, 440, 1200, 1200]] as const) {
+    const m = fitPhoto(fw, fh, iw, ih);
+    expect(m.left).toBeGreaterThanOrEqual(-1e-8);
+    expect(m.top).toBeGreaterThanOrEqual(-1e-8);
+    expect(m.dispW + m.left * 2).toBeCloseTo(fw);
+    expect(m.dispH + m.top * 2).toBeCloseTo(fh);
+    expect(m.dispW / m.dispH).toBeCloseTo(iw / ih);
+    expect(Math.max(m.dispW / fw, m.dispH / fh)).toBeCloseTo(1);
+  }
 });
 
 test("el lote mantiene privado el SKU y publica descripción y preferencias por separado", async () => {

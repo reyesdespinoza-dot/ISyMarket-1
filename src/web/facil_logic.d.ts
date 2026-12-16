@@ -102,6 +102,7 @@ export interface CropGeometry {
 export declare function clampCropZoom(raw: unknown): number;
 export declare function cropCoverScale(frameW: number, frameH: number, imgW: number, imgH: number): number;
 export declare function clampCropPan(g: CropGeometry): { tx: number; ty: number };
+export declare function fitPhoto(frameW: number, frameH: number, imgW: number, imgH: number): { dispW: number; dispH: number; left: number; top: number };
 export declare function cropDisplayMetrics(g: CropGeometry): {
   scale: number;
   dispW: number;

@@ -58,6 +58,7 @@ import {
   pickHolidayAlert,
   holidayShortLabel,
   holidayCountdownText,
+  fitPhoto,
 } from "./facil_logic.js";
 
 const STUDIO_STORE_KEY = "ism.studio.v1";
@@ -348,6 +349,8 @@ function getCatalogImportWidget(fixedKind = null) {
         siteId,
         fixedKind,
         editPhoto: editCatalogPhoto,
+        photoHelp,
+        prepareFile: resizeLargePhoto,
         // Se evalúa en CADA preview/commit: siempre ve el catálogo vigente.
         existingSkus: () => new Set((state.draft.products || []).map((p) => String(p?.sku ?? "").trim().toUpperCase()).filter(Boolean)),
         dirtyCount: () => (state.editingProductIdx !== null || state.pendingDeleteIdx !== null ? 1 : 0),
@@ -700,12 +703,29 @@ function scheduleServerSync() {
   }, 550);
 }
 
+// Solo se reduce la copia de subida si excede el límite real de la API.
+async function resizeLargePhoto(file) {
+  if (file.size <= 5 * 1024 * 1024) return file;
+  const message = "No se pudo reducir la foto. Usa JPG, PNG o WebP de hasta 5 MB.";
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.88));
+    if (!blob || blob.size > 5 * 1024 * 1024) throw new Error(message);
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + (blob.type === "image/png" ? ".png" : ".webp"), { type: blob.type });
+  } catch { throw new Error(message); }
+  finally { bitmap?.close(); }
+}
+
 async function handleImageFile(file, role) {
   if (!file) return "";
-  if (file.size > 5 * 1024 * 1024) {
-    toast("La foto es muy pesada (máximo 5 MB).");
-    return "";
-  }
+  try { file = await resizeLargePhoto(file); }
+  catch (error) { toast(error.message, "error"); return ""; }
   const heic = isHeicFile(file);
   if (state.config.browser_demo && role === "hero" && !heic && file.size > 160_000) {
     // Browser-only snapshots live in localStorage alongside the working draft.
@@ -1210,7 +1230,9 @@ function renderStep1() {
  * ---------------------------------------------------------------------------------- */
 
 const PROFILE_PHOTO_META = {
-  product: { title: "Foto de catálogo", uploadRole: "product", square: true, alt: "Foto de catálogo" },
+  product: { title: "Foto de catálogo", uploadRole: "product", square: true, alt: "Foto de catálogo",
+    info: { shape: "Cuadrada (1:1)", px: "ideal 1200 × 1200 px",
+      tip: "Usa luz natural y un fondo sencillo. La primera foto es la portada. Puedes añadir hasta 10 por publicación." } },
   logo: {
     title: "Foto de perfil", help: "Se ve junto al nombre de tu tienda.", uploadRole: "logo", square: true, alt: "Foto de perfil de tu tienda", short: "Perfil",
     // Recomendaciones ⓘ honestas: el marco del recorte es cuadrado y el editor
@@ -1286,7 +1308,7 @@ async function preparePhotoForCrop(role, file) {
 }
 
 function openProfileCrop(role, decoded) {
-  state.profileCrop = { role, src: decoded.src, w: decoded.w, h: decoded.h, zoom: 1, tx: 0, ty: 0, saving: false };
+  state.profileCrop = { role, src: decoded.src, w: decoded.w, h: decoded.h, fit: true, zoom: 1, tx: 0, ty: 0, saving: false };
   renderStep();
   requestAnimationFrame(() => $("#crop-stage")?.focus({ preventScroll: true }));
 }
@@ -1311,7 +1333,8 @@ function applyCropToStage() {
   const img = $("#crop-img");
   if (!crop || !stage || !img) return;
   const rect = stage.getBoundingClientRect();
-  const m = cropDisplayMetrics({ frameW: rect.width, frameH: rect.height, imgW: crop.w, imgH: crop.h, zoom: crop.zoom, tx: crop.tx, ty: crop.ty });
+  stage.classList.toggle("whole-photo", !!crop.fit);
+  const m = crop.fit ? fitPhoto(rect.width, rect.height, crop.w, crop.h) : cropDisplayMetrics({ frameW: rect.width, frameH: rect.height, imgW: crop.w, imgH: crop.h, zoom: crop.zoom, tx: crop.tx, ty: crop.ty });
   img.style.width = `${m.dispW}px`;
   img.style.height = `${m.dispH}px`;
   img.style.left = `${m.left}px`;
@@ -1323,6 +1346,8 @@ function cropStepZoom(factor) {
   const crop = state.profileCrop;
   if (!crop) return;
   const rect = $("#crop-stage")?.getBoundingClientRect();
+  if (crop.zoom === 1 && factor < 1) return resetProfileCrop();
+  crop.fit = false;
   const next = cropZoomAbout({
     frameW: rect?.width || 0, frameH: rect?.height || 0, imgW: crop.w, imgH: crop.h,
     zoom: crop.zoom, tx: crop.tx, ty: crop.ty,
@@ -1336,6 +1361,7 @@ function cropPanBy(dx, dy) {
   const crop = state.profileCrop;
   if (!crop) return;
   const rect = $("#crop-stage")?.getBoundingClientRect();
+  if (crop.fit) return;
   const p = clampCropPan({
     frameW: rect?.width || 0, frameH: rect?.height || 0, imgW: crop.w, imgH: crop.h,
     zoom: crop.zoom, tx: crop.tx + dx, ty: crop.ty + dy,
@@ -1348,6 +1374,7 @@ function cropPanBy(dx, dy) {
 function resetProfileCrop() {
   const crop = state.profileCrop;
   if (!crop) return;
+  crop.fit = true;
   crop.zoom = 1;
   crop.tx = 0;
   crop.ty = 0;
@@ -1365,7 +1392,7 @@ async function editCatalogPhoto(photo, apply) {
   }
   const dialog = h("dialog", { class: "catalog-photo-dialog", "aria-label": "Encuadre de foto" });
   state.profileCrop = { role: "product", src: decoded.src, w: decoded.w, h: decoded.h,
-    zoom: 1, tx: 0, ty: 0, saving: false, dialog, apply };
+    fit: true, zoom: 1, tx: 0, ty: 0, saving: false, dialog, apply };
   dialog.append(renderCropEditor());
   dialog.addEventListener("cancel", e => { e.preventDefault(); cancelProfileCrop(); });
   document.body.append(dialog);
@@ -1391,7 +1418,7 @@ async function saveProfileCrop() {
   const rect = stage?.getBoundingClientRect();
   if (!stage || !img || !rect?.width) { cancelProfileCrop(); return; }
   const src = cropSourceRect({ frameW: rect.width, frameH: rect.height, imgW: crop.w, imgH: crop.h, zoom: crop.zoom, tx: crop.tx, ty: crop.ty });
-  const outW = Math.max(1, Math.min(1600, Math.round(src.w)));
+  const outW = Math.max(1, Math.min(1600, Math.round(crop.fit ? Math.max(crop.w, crop.h * rect.width / rect.height) : src.w)));
   const outH = Math.max(1, Math.round(outW * (rect.height / rect.width)));
   crop.saving = true;
   const saveBtn = $("#crop-save-btn");
@@ -1400,7 +1427,18 @@ async function saveProfileCrop() {
     const canvas = document.createElement("canvas");
     canvas.width = outW;
     canvas.height = outH;
-    canvas.getContext("2d")?.drawImage(img, src.x, src.y, src.w, src.h, 0, 0, outW, outH);
+    const ctx = canvas.getContext("2d");
+    await img.decode();
+    if (crop.fit) {
+      const m = fitPhoto(outW, outH, crop.w, crop.h);
+      if (!crop.hasAlpha) {
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, outW, outH);
+      }
+      ctx.drawImage(img, m.left, m.top, m.dispW, m.dispH);
+    } else {
+      ctx.drawImage(img, src.x, src.y, src.w, src.h, 0, 0, outW, outH);
+    }
     // «Quitar fondo» deja transparencia: se guarda PNG; el resto, JPG ligero.
     const asPng = !!crop.hasAlpha;
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, asPng ? "image/png" : "image/jpeg", asPng ? undefined : 0.88));
@@ -1424,7 +1462,7 @@ async function saveProfileCrop() {
     toast(crop.role === "logo" ? "Foto de perfil actualizada" : "Foto de portada actualizada");
   } catch {
     crop.saving = false;
-    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "Guardar recorte"; }
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "Guardar foto"; }
     toast("No se pudo guardar el recorte. Inténtalo de nuevo.");
   }
 }
@@ -1525,6 +1563,7 @@ async function codiaSuggestCrop() {
     const rect = $("#crop-stage")?.getBoundingClientRect();
     if (!rect?.width) return;
     const s = suggestProfileCrop({ frameW: rect.width, frameH: rect.height, imgW: crop.w, imgH: crop.h, bounds: res.boundsSource });
+    crop.fit = false;
     crop.zoom = s.zoom;
     crop.tx = s.tx;
     crop.ty = s.ty;
@@ -1597,8 +1636,10 @@ function profilePhotoPickControl(role) {
       const f = e.target.files?.[0];
       e.target.value = "";
       if (!f) return;
-      if (f.size > 5 * 1024 * 1024) { toast("La foto es muy pesada (máximo 5 MB)."); return; }
-      const decoded = await preparePhotoForCrop(role, f);
+      let prepared;
+      try { prepared = await resizeLargePhoto(f); }
+      catch (error) { toast(error.message, "error"); return; }
+      const decoded = await preparePhotoForCrop(role, prepared);
       if (!decoded?.w) {
         // Nunca se aplica la foto completa a ciegas: sin encuadre no hay cambio.
         toast("No pudimos abrir esa foto para encuadrarla. Prueba con un JPG o PNG.");
@@ -1646,6 +1687,22 @@ function renderProfileHeroComposition() {
 }
 
 /** Tarjeta ⓘ de una foto (rol): forma, píxeles recomendados, formatos y encuadre. */
+function photoHelp(role, number = "") {
+  const { title, info } = PROFILE_PHOTO_META[role];
+  const label = (title + " " + number).trim();
+  return h("button", { type: "button", class: "photo-help", "aria-label": "Información de " + label,
+    onclick: () => {
+      const close = h("button", { type: "button", class: "btn-secondary", onclick: () => dialog.close() }, "Cerrar");
+      const dialog = h("dialog", { class: "facil-confirm photo-help-dialog", "aria-label": label },
+        h("strong", {}, label), h("p", {}, info.shape + " · " + info.px + "."),
+        h("p", {}, "JPG, PNG, WebP o HEIC/HEIF. Hasta 5 MB por foto al subir. Si pesa más, intentamos reducirla en tu dispositivo."),
+        h("p", {}, info.tip), close);
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+    } }, "ⓘ");
+}
+
 function renderPhotoInfoCard() {
   const role = state.photoInfoRole;
   if (!role) return null;
@@ -1745,7 +1802,7 @@ function renderCropEditor() {
     // en el aria-label del marco y en este párrafo sr-only: cero texto visual.
     h("strong", { class: "crop-title" }, `Encuadra tu ${meta.title.toLowerCase()}`),
     h("p", { class: "sr-only" }, "Arrastra la foto para moverla; pellizca con dos dedos o usa la rueda para acercar. Con teclado: flechas mueven, + y − acercan, 0 restablece, Esc cancela. También puedes pedir a CoDIA el encuadre, mejorar la foto o quitar el fondo."),
-    stage,
+    stage, photoHelp(crop.role),
     h("div", { class: "crop-tools", role: "group", "aria-label": "Utilidades de CoDIA para esta foto" },
       h("button", { type: "button", class: "btn-secondary btn-sm", id: "crop-enhance-btn", onclick: () => { codiaEnhanceCrop(); } }, "Mejorar foto"),
       h("button", { type: "button", class: "btn-secondary btn-sm", id: "crop-frame-btn", onclick: () => { codiaSuggestCrop(); } }, "Encuadre de CoDIA"),
@@ -1756,11 +1813,11 @@ function renderCropEditor() {
     h("div", { class: "crop-controls" },
       h("button", { type: "button", class: "btn-secondary crop-zoom", "aria-label": "Alejar la foto", onclick: () => cropStepZoom(1 / 1.25) }, "−"),
       h("button", { type: "button", class: "btn-secondary crop-zoom", "aria-label": "Acercar la foto", onclick: () => cropStepZoom(1.25) }, "+"),
-      h("button", { type: "button", class: "btn-secondary btn-sm", onclick: resetProfileCrop }, "Restablecer"),
+      h("button", { type: "button", class: "btn-secondary btn-sm", onclick: resetProfileCrop }, "Foto completa"),
     ),
     h("div", { class: "upload-actions crop-actions" },
       h("button", { type: "button", class: "btn-secondary", onclick: cancelProfileCrop }, "Cancelar"),
-      h("button", { type: "button", class: "btn-primary", id: "crop-save-btn", onclick: saveProfileCrop }, "Guardar recorte"),
+      h("button", { type: "button", class: "btn-primary", id: "crop-save-btn", onclick: saveProfileCrop }, "Guardar foto"),
     ),
   );
 }
@@ -2158,21 +2215,22 @@ function holidayAlertCard(contact, { onChange } = {}) {
   );
 }
 
-function profilePhotoTools() {
-  const d = state.draft;
-  const removePhoto = (role) => () => {
+function removePhoto(role) {
+    const d = state.draft;
     pushUndoSnapshot();
     if (role === "logo") d.logo_url = "";
     else d.cover_url = "";
     d.framing = { ...(d.framing || {}), [role]: defaultPhotoFraming() };
     scheduleServerSync();
     renderStep();
-  };
+}
+function profilePhotoTools() {
+  const d = state.draft;
   return h("div", { class: "edit-toolbar profile-photo-tools" },
       d.cover_url ? h("button", { type: "button", class: "text-action", onclick: () => reframeExistingPhoto("cover") }, "Reencuadrar portada") : null,
       d.logo_url ? h("button", { type: "button", class: "text-action", onclick: () => reframeExistingPhoto("logo") }, "Reencuadrar foto") : null,
-      d.cover_url ? h("button", { type: "button", class: "text-action", onclick: removePhoto("cover") }, "Quitar portada") : null,
-      d.logo_url ? h("button", { type: "button", class: "text-action", onclick: removePhoto("logo") }, "Quitar foto") : null,
+      d.cover_url ? h("button", { type: "button", class: "text-action", onclick: () => removePhoto("cover") }, "Quitar portada") : null,
+      d.logo_url ? h("button", { type: "button", class: "text-action", onclick: () => removePhoto("logo") }, "Quitar foto") : null,
       h("button", {
         type: "button",
         class: "text-action",
@@ -2229,7 +2287,7 @@ function renderWizardPhotos() {
         return h("div", { class: "wizard-photo-control" },
           h("button", { type: "button", class: "btn-secondary", onclick: () => picker.input.click() },
             `${hasPhoto ? "Cambiar" : "Agregar"} foto de ${role === "logo" ? "perfil" : "portada"}`),
-          picker.input,
+          picker.input, photoHelp(role),
           hasPhoto ? h("button", { type: "button", class: "text-action", onclick: () => removePhoto(role) },
             `Quitar foto de ${role === "logo" ? "perfil" : "portada"}`) : null);
       })));
@@ -2644,10 +2702,11 @@ function renderProductEditorForm() {
     h("div", { class: "field" }, h("label", { for: "p-desc" }, "Descripción corta (opcional)"), descInp),
     stockConditionHost,
     h("div", { class: "field" },
-      h("label", {}, "Fotos (" + gallery.length + "/10)"),
+      h("div", { class: "photo-caption" }, "Fotos (" + gallery.length + "/10)", photoHelp("product")),
       photoFile,
       h("ul", { class: "batch-photo-list" }, ...gallery.map((url, index) => h("li", {},
         h("img", { class: "upload-thumb", src: url, alt: "Foto " + (index + 1) }),
+        photoHelp("product", index + 1),
         h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => editCatalogPhoto(url, async (file) => {
           const updated = await handleImageFile(file, "product");
           if (!updated) throw new Error("No se pudo guardar la foto.");
@@ -2757,7 +2816,7 @@ function renderStep3() {
             });
             return h("div", { class: "product-row" + (isPaused ? " paused" : "") },
               p.image_url
-                ? h("img", { class: "product-thumb", src: p.image_url, alt: p.name })
+                ? h("div", { class: "photo-mini" }, h("img", { class: "product-thumb", src: p.image_url, alt: p.name }), photoHelp("product"))
                 : h("div", { class: "product-thumb", "aria-hidden": "true" }, (p.name || "P").slice(0, 1).toUpperCase()),
               h("div", { class: "product-info" },
                 h("strong", {}, p.name),
@@ -2892,7 +2951,7 @@ function renderEditProducts() {
             ].filter(Boolean);
             return h("div", { class: "product-row" + (isPaused ? " paused" : "") },
               p.image_url
-                ? h("img", { class: "product-thumb", src: p.image_url, alt: p.name })
+                ? h("div", { class: "photo-mini" }, h("img", { class: "product-thumb", src: p.image_url, alt: p.name }), photoHelp("product"))
                 : h("div", { class: "product-thumb", "aria-hidden": "true" }, (p.name || "P").slice(0, 1).toUpperCase()),
               h("div", { class: "product-info" },
                 h("strong", {}, p.name),

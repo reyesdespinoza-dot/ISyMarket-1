@@ -56,7 +56,7 @@ a.shop-name:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; 
 
 /* ---------- product rows */
 .prod { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: var(--s-3); align-items: center; padding: var(--s-4) 0; border-bottom: 1px solid var(--line); }
-.prod img, .prod .ph { width: 64px; height: 64px; object-fit: cover; border-radius: var(--r-md); background: var(--sunken); display: grid; place-items: center; font-family: var(--font-display); font-size: 1.4rem; font-weight: 600; color: var(--ink-2); }
+.prod img, .prod .ph { width: 64px; height: 64px; object-fit: contain; border-radius: var(--r-md); background: var(--sunken); display: grid; place-items: center; font-family: var(--font-display); font-size: 1.4rem; font-weight: 600; color: var(--ink-2); }
 .prod .meta { display: grid; gap: 2px; color: var(--ink); font-size: var(--t-md); line-height: 1.5; min-width: 0; }
 .prod .meta b { font-weight: 600; overflow-wrap: break-word; }
 .prod .meta small { color: var(--mute); font-size: var(--t-sm); overflow-wrap: break-word; }
@@ -256,7 +256,7 @@ body.shop button:disabled:not([aria-busy="true"]):hover { border-color: var(--li
 
 /* ---------- portada y avatar: solo fotos de la version publicada, encuadre ancho ---------- */
 .shop-brand { position: relative; display: grid; }
-.shop-brand .shop-cover { width: 100%; aspect-ratio: 5 / 2; max-height: 216px; object-fit: cover; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--sunken); display: block; }
+.shop-brand .shop-cover { width: 100%; aspect-ratio: 5 / 2; max-height: 216px; object-fit: contain; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--sunken); display: block; }
 .shop-brand .shop-avatar { width: 64px; height: 64px; border-radius: 18px; object-fit: cover; border: 3px solid var(--paper); background: var(--sunken); box-shadow: var(--shadow-2); }
 .shop-brand .shop-avatar.over { position: absolute; left: var(--s-3); bottom: -30px; }
 .shop-brand .shop-avatar.solo { justify-self: start; margin-bottom: var(--s-2); }
@@ -288,7 +288,7 @@ body.shop button:disabled:not([aria-busy="true"]):hover { border-color: var(--li
 .gallery-thumbs { display: flex; gap: 8px; padding: var(--s-3) var(--s-4); overflow-x: auto; justify-content: center; justify-content: safe center; }
 .gallery-thumb { flex: 0 0 auto; width: 54px; height: 54px; padding: 0; border: 2px solid transparent; border-radius: var(--r-md); overflow: hidden; background: var(--sunken); cursor: pointer; }
 .gallery-thumb[aria-current="true"] { border-color: var(--acc); }
-.gallery-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 
 @media (max-width: 520px) {
   .prod-photo { width: 56px; height: 56px; }

@@ -427,6 +427,13 @@ export function clampCropPan({ frameW, frameH, imgW, imgH, zoom = 1, tx = 0, ty 
 }
 
 /** Geometría de la foto dentro del marco (píxeles de pantalla). */
+// Una sola geometría para la vista y el archivo final, sin perder bordes.
+export function fitPhoto(frameW, frameH, imgW, imgH) {
+  const scale = Math.min(frameW / imgW, frameH / imgH);
+  const dispW = imgW * scale, dispH = imgH * scale;
+  return { dispW, dispH, left: (frameW - dispW) / 2, top: (frameH - dispH) / 2 };
+}
+
 export function cropDisplayMetrics({ frameW, frameH, imgW, imgH, zoom = 1, tx = 0, ty = 0 }) {
   const z = clampCropZoom(zoom);
   const p = clampCropPan({ frameW, frameH, imgW, imgH, zoom: z, tx, ty });
@@ -1209,11 +1216,11 @@ h1,h2,h3{font-family:"Fraunces",Georgia,serif;line-height:1.18;margin:0 0 .45rem
 .lead{color:${muted};font-size:1.02rem;margin:0 0 14px}
 .actions{display:flex;gap:10px;flex-wrap:wrap}
 .cover{margin:0;border-radius:14px;overflow:hidden}
-.cover img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.cover img{width:100%;aspect-ratio:4/3;object-fit:contain;display:block}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:12px}
 .card{background:${style.surface};border:1px solid ${border};border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
 .card-media{aspect-ratio:4/3;background:${style.bg};overflow:hidden}
-.p-img{width:100%;height:100%;object-fit:cover;display:block}
+.p-img{width:100%;height:100%;object-fit:contain;display:block}
 .p-ph{width:100%;height:100%;display:grid;place-items:center;padding:16px;text-align:center;color:${muted};font-weight:600;font-size:.92rem}
 .card-body{padding:14px;display:flex;flex-direction:column;gap:6px;flex:1}
 .cat{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:${muted}}

@@ -286,7 +286,7 @@ function batchDelivery(h, row) {
     }));
 }
 
-function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reload, api, h, fill, uploadPhoto, confirmDialog, fmtMoney, aiConfigured, toast, fixedKind, editPhoto }) {
+function quickCatalogBatch({ siteId, privateSku, photoHelp, prepareFile, dirtyCount, prepareBatch, reload, api, h, fill, uploadPhoto, confirmDialog, fmtMoney, aiConfigured, toast, fixedKind, editPhoto }) {
   const freshRow = () => ({ sku: `LOTE-${crypto.randomUUID().slice(0, 18).toUpperCase()}`, name: "", price: "",
     category: "", stock: "", description: "", sellerSku: "", delivery: new Set(), kind: fixedKind ?? "PRODUCT", files: [] });
   const rows = [freshRow()];
@@ -303,7 +303,7 @@ function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reloa
       const w = bitmap.width * scale, height = bitmap.height * scale;
       canvas.getContext("2d").drawImage(bitmap, (48 - w) / 2, (48 - height) / 2, w, height);
       bitmap.close();
-      return canvas.toDataURL("image/jpeg", 0.8);
+      return canvas.toDataURL("image/png");
     } catch { return ""; }
   }
   let attempt = null;
@@ -348,16 +348,31 @@ function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reloa
         h("option", { value: "SERVICE", selected: row.kind === "SERVICE" }, "Servicio"));
       const photoList = h("ul", { class: "batch-photo-list" });
       const count = h("span");
-      const picker = h("input", { type: "file", multiple: true, accept: PHOTO_ACCEPT, onchange: (ev) => {
+      const picker = h("input", { type: "file", multiple: true, "aria-label": "Agregar fotos", accept: PHOTO_ACCEPT, onchange: async (ev) => {
         const selected = Array.from(ev.target.files || []);
         ev.target.value = "";
-        if (selected.some(file => !file.size || file.size > PHOTO_MAX_BYTES)) {
+        if (selected.some(file => !file.size || (!prepareFile && file.size > PHOTO_MAX_BYTES))) {
           status.textContent = "Cada foto debe pesar hasta 5 MB y contener una imagen.";
           return;
         }
         if (row.files.length + selected.length > PHOTO_LIMIT) {
           status.textContent = "Puedes guardar hasta 10 fotos por publicación.";
           return;
+        }
+        if (prepareFile && selected.some(file => file.size > PHOTO_MAX_BYTES)) {
+          if (running) return;
+          running = fields.disabled = save.disabled = true;
+          if (advance) advance.disabled = true;
+          status.textContent = "Ajustando fotos…";
+          try {
+            for (const [i, file] of selected.entries()) selected[i] = await prepareFile(file);
+          } catch (err) {
+            status.textContent = err.message;
+            return;
+          } finally {
+            running = fields.disabled = save.disabled = false;
+            if (advance) advance.disabled = false;
+          }
         }
         row.files.push(...selected);
         status.textContent = "";
@@ -373,7 +388,7 @@ function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reloa
             if (url && photo.isConnected) { photo.src = url; photo.hidden = false; }
           });
           return h("li", {},
-            h("span", { class: "batch-photo-name" }, photo, n === 0 ? `Portada · ${file.name}` : file.name),
+            h("span", { class: "batch-photo-name" }, photo, photoHelp?.("product", n + 1) ?? null, n === 0 ? `Portada · ${file.name}` : file.name),
             editPhoto ? h("button", { type: "button", class: "ghost", onclick: () => editPhoto(file, updated => {
               const index = row.files.indexOf(file);
               if (index < 0) return;
@@ -424,7 +439,8 @@ function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reloa
       });
       const item = h("fieldset", { class: "batch-item", "aria-label": `Publicación ${i + 1}` },
         name, fixedKind ? null : h("label", { class: "batch-label" }, "Tipo", kind), price, category, stock, sellerSku, description, batchDelivery(h, row),
-        h("label", { class: "batch-label" }, count, picker), photoList, help, advice,
+        h("div", { class: "batch-label" },
+          h("div", { class: "photo-caption" }, count, photoHelp?.("product") ?? null), picker), photoList, help, advice,
         rows.length > 1 ? h("button", { type: "button", class: "ghost", onclick: () => {
           rows.splice(i, 1);
           const at = Math.min(i, rows.length - 1);

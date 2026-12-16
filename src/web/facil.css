@@ -533,7 +533,7 @@ h1[tabindex="-1"]:focus:not(:focus-visible), h1[tabindex="-1"]:focus { outline: 
   width: 56px;
   height: 56px;
   border-radius: var(--r-sm);
-  object-fit: cover;
+  object-fit: contain;
   background: var(--sunken);
   display: grid;
   place-items: center;
@@ -1007,7 +1007,7 @@ h1[tabindex="-1"]:focus:not(:focus-visible), h1[tabindex="-1"]:focus { outline: 
 
 .product-form .batch-photo-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .product-form .batch-photo-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.product-form .batch-photo-list .upload-thumb { width: 56px; height: 56px; object-fit: cover; }
+.product-form .batch-photo-list .upload-thumb { width: 56px; height: 56px; object-fit: contain; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
@@ -1203,6 +1203,21 @@ body.edit-mode .progress-track { display: none; }
   cursor: grab;
 }
 .crop-stage.square { aspect-ratio: 1; }
+.crop-stage.whole-photo { background: white; cursor: default; }
+.photo-caption, .photo-mini { display: flex; align-items: center; gap: 6px; }
+.photo-mini { flex-direction: column; gap: 0; }
+.photo-help {
+  color: var(--acc-ink); background: transparent; border: 0; border-radius: var(--r-pill);
+  font: 600 21px/1 var(--font-ui); min-height: 44px; width: 44px; flex: none;
+  padding: 0; justify-self: center;
+}
+.photo-help:hover { background: var(--tint-mint); }
+.wizard-photo-control .photo-help { font-size: 21px; }
+.photo-help-dialog { max-height: 80dvh; overflow: auto; }
+.batch-item .batch-photo-list li { flex-wrap: wrap; }
+.batch-item .batch-photo-name { flex-basis: 100%; }
+.batch-item .batch-photo-name img { flex: none; }
+.profile-photo img { object-fit: contain; }
 .crop-stage img { position: absolute; max-width: none; }
 .crop-stage:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .crop-controls { display: flex; gap: 8px; flex-wrap: wrap; }
