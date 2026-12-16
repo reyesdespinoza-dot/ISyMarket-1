@@ -26,12 +26,6 @@ import {
 import { assistProductPhoto, applyAssistMaskToCanvas, previewDataUrl } from "./product_photo_assist.js";
 // Videos del catálogo: validación pura + compatibilidad de reproducción del navegador.
 import { VIDEO_ACCEPT, planProductVideo, canPlayVideoType, videoPlayable, validProductVideoUrl } from "./product_video.js";
-// Carga masiva (#carga): «Cargar varios» — archivo CSV o pegado, plantilla UTF-8, previsualización
-// honesta, confirmación explícita y verificación real de lo persistido. Módulo dedicado; el bloque
-// se incrusta dentro de catalogTab (ver catalog_import.js para el contrato de deps).
-import { catalogImportBlock } from "./catalog_import.js";
-// CoDIA de ficha (galería): sugerencias de listado 100% locales y deterministas.
-import { suggestCatalogListing } from "./catalog_suggestions.js";
 
 const $ = (s) => document.querySelector(s);
 const view = $("#view");
@@ -2561,6 +2555,21 @@ async function site(id, opts = {}) {
     for (const b of tablist.children) { const on = b.dataset.tab === key; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
     panel.setAttribute("aria-labelledby", "tab-" + key);
     vit.focus(-1);
+    // Cargar las herramientas de edición solo al abrir el catálogo del vendedor.
+    if (key === "catalog" && !ctx.catalogTools) {
+      try {
+        const [{ catalogImportBlock }, { suggestCatalogListing }] = await Promise.all([
+          import("./catalog_import.js"), import("./catalog_suggestions.js"),
+        ]);
+        ctx.catalogTools = { catalogImportBlock, suggestCatalogListing };
+      } catch {
+        if (version === routeVersion && siteTab === key) {
+          fill(panel, h("button", { class: "ghost", onclick: () => showTab(key) }, "Reintentar carga del catálogo"));
+        }
+        return;
+      }
+      if (version !== routeVersion || siteTab !== key) return;
+    }
     const fn = { catalog: catalogTab, texts: textsTab, till: tillTab, clientela: clientelaTab, ledger: ledgerTab }[key];
     fill(panel, h("div", { class: "enter" }, await fn(ctx, vit)));
   };
@@ -2838,6 +2847,7 @@ function productVideoBlock(r, { siteId, onChange }) {
 /** Cancelar conserva la imagen anterior: sólo se descarta el borrador de la ficha.
  * Prepara el borrador (Antes/Después), aplica y cancela viven en catalogTab: comparten render/syncBar. */
 function catalogTab(ctx, vit) {
+  const { catalogImportBlock, suggestCatalogListing } = ctx.catalogTools;
   const { id, s } = ctx;
   // Techo de fotos por artículo (contrato del servidor: MAX_PRODUCT_PHOTOS en
   // commerce/sites.ts). La portada SIEMPRE es image_urls[0]; image_url es su espejo.

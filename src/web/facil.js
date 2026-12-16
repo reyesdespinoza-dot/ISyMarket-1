@@ -1,8 +1,7 @@
 import { COVER_ART, MARKET_COVER_ART, STYLE_COVER_ART, marketCoverUrl, styleStorefrontPrint } from "./escaparate.js";
 // CoDIA en las fotos del perfil: la misma IA de las fotos de producto
 // (la red la dispara el clic del comerciante; el canvas nunca llama a IA).
-import { assistProductPhoto, applyAssistMaskToCanvas, previewDataUrl } from "./product_photo_assist.js";
-import { enhanceProductPhotoCanvas } from "./product_photo_enhance.js";
+const photoAssist = () => import("./product_photo_assist.js");
 // Carga masiva del catálogo: el mismo bloque de la portada (catalog_import.js),
 // sin modificaciones; todo lo que cambia de página en página llega en deps.
 import { catalogImportBlock } from "./catalog_import.js";
@@ -1624,6 +1623,7 @@ async function adoptCropCanvas(canvas, { png = false } = {}) {
   const img = $("#crop-img");
   if (!crop || !img) return;
   const asPng = png || !!crop.hasAlpha;
+  const { previewDataUrl } = await photoAssist();
   const dataUrl = previewDataUrl(canvas, { max: 1600, type: asPng ? "image/png" : "image/jpeg" });
   if (!dataUrl) throw new Error("No pudimos preparar la foto.");
   await new Promise((resolve) => {
@@ -1659,6 +1659,7 @@ async function codiaAnalyzeCrop() {
     if (!siteId) throw new Error("Guarda tu tienda primero para que CoDIA pueda analizar tus fotos.");
     const img = $("#crop-img");
     if (!img) throw new Error("Abre la foto para que CoDIA pueda analizarla.");
+    const { assistProductPhoto } = await photoAssist();
     const res = await assistProductPhoto(img, { siteId, authFetch: assistFetch });
     if (state.profileCrop === crop) crop.assist = res; // se guarda sólo si sigue abierta
     return res;
@@ -1677,6 +1678,7 @@ async function codiaEnhanceCrop() {
   crop.enhanceBusy = true;
   if (btn) { btn.disabled = true; btn.textContent = "Mejorando…"; }
   try {
+    const { enhanceProductPhotoCanvas } = await import("./product_photo_enhance.js");
     const { canvas } = enhanceProductPhotoCanvas(img);
     await adoptCropCanvas(canvas);
     crop.enhanced = true;
@@ -1739,6 +1741,7 @@ async function codiaRemoveBg() {
     }
     const img = $("#crop-img");
     if (!img) return;
+    const { applyAssistMaskToCanvas } = await photoAssist();
     await adoptCropCanvas(applyAssistMaskToCanvas(img, res.mask), { png: true });
     crop.hasAlpha = true;
     toast("Fondo quitado: guarda el recorte y tu perfil se verá limpio.");
