@@ -7,6 +7,7 @@
 // revisión». Los enlaces de cabecera (Atrás, marca/Menú) se conservan tal cual.
 
 import { allCategoryChoices, prohibitedMatch } from "./taxonomy.js";
+import { STYLE_COVER_ART } from "./escaparate.js";
 import { BUTTON_SIZE_OPTIONS, STYLE_OPTIONS, generateSku, renderLocalPreviewHtml, slugifyStoreName } from "./facil_logic.js";
 import { hasConsent } from "./avisos.js";
 import { ZONAS_MX } from "./zonas_mx.js";
@@ -953,6 +954,7 @@ function buildSpec(draft, style) {
     tagline: (String(draft.tagline || "Pedidos en línea").trim() || "Pedidos en línea").slice(0, 140),
     about: String(draft.about || "").slice(0, 800),
     theme: style.id,
+    ...(state.config?.style_cover_art ? { cover_art: draft.cover_art || STYLE_COVER_ART } : {}),
     accent: draft.accent || "#0f766e",
     palette: { bg: style.bg, surface: style.surface, text: style.text, accent: draft.accent || "#0f766e" },
     contact: {
@@ -1093,7 +1095,8 @@ async function createMyPage() {
   state.contactError = "";
   render();
   try {
-    const draft = state.proposal.draft;
+    const draft = { ...state.proposal.draft };
+    if (state.config?.style_cover_art && !draft.cover_art) draft.cover_art = STYLE_COVER_ART;
     const style = STYLE_OPTIONS.find((s) => s.id === draft.theme) || STYLE_OPTIONS[0];
     // Alta idempotente (B1): un reintento retoma el mismo intento, nunca crea otra tienda.
     const { siteId, slug, account } = await runCreateAttempt(loadAttempt(), {
@@ -1602,7 +1605,9 @@ function renderBuilding() {
 // El previsual de CoDIA reutiliza el del Modo Fácil sin tocar sus archivos: aquí
 // se corrige sólo la indicación vieja de «Paso 3», que ya no existe en este recorrido.
 function codiaPreviewHtml(draft) {
-  return renderLocalPreviewHtml(draft).replace(
+  const preview = !state.created && state.config?.style_cover_art && !draft.cover_art
+    ? { ...draft, cover_art: STYLE_COVER_ART } : draft;
+  return renderLocalPreviewHtml(preview).replace(
     "Agrega tu primer producto en el Paso 3 y aparecerá aquí al instante.",
     "Agrega tu primer producto en «Producto/Servicio» y aparecerá aquí al instante.",
   );

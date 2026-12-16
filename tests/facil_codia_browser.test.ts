@@ -56,6 +56,21 @@ test("Desde CoDIA se usa el catálogo de Modo Fácil y Guardar avanza a Cobros",
     await page.click('[data-edit-section="productos"]');
     expect(await page.locator(".product-row").innerText()).toContain("REF-12");
     expect(await page.locator(".product-row").innerText()).toContain("A domicilio");
+    await page.click('[data-edit-section="perfil"]');
+    await page.click(".profile-style summary");
+    expect(await page.locator(".market-art-grid button").count()).toBe(5);
+    await page.locator(".profile-style .style-grid").first().locator("button").nth(1).click();
+    await page.locator(".profile-style .style-grid").last().getByText("Grandes").click();
+    await page.getByText("Agregar zona de entrega", { exact: true }).click();
+    const savedZone = page.waitForResponse(r => r.url().endsWith("/spec") && r.request().postData()?.includes("06000") === true);
+    await page.getByLabel("CP de 5 dígitos").fill("06000");
+    expect((await savedZone).ok()).toBe(true);
+    await page.waitForFunction(() => document.querySelector("#save-status")?.textContent === "Guardado");
+    await page.reload();
+    await page.click(".profile-style summary");
+    expect(await page.locator(".profile-style .style-grid").first().locator(".on").innerText()).toContain("Cálido");
+    expect(await page.locator(".profile-style .style-grid").last().locator(".on").innerText()).toContain("Grandes");
+    expect(await page.getByLabel("CP de 5 dígitos").inputValue()).toBe("06000");
     expect(errors).toEqual([]);
   } finally {
     await browser.close();

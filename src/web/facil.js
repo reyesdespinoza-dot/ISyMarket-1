@@ -639,7 +639,7 @@ async function syncToServerNow({ createIfMissing = false } = {}) {
       if (header && changed("name")) docOps.push({ op: "node.set_text", node_id: header.id, field: "brand", value: name });
       if (hero && changed("tagline")) docOps.push({ op: "node.set_text", node_id: hero.id, field: "tagline", value: specPayload.tagline });
       const btnSpec = BUTTON_SIZE_OPTIONS[state.draft.buttonSize] || BUTTON_SIZE_OPTIONS.md;
-      docOps.push({
+      if (!shop?.template_id) docOps.push({
         op: "tokens.set",
         tokens: {
           ...palette,
@@ -678,7 +678,7 @@ async function syncToServerNow({ createIfMissing = false } = {}) {
     if (!state.editMode) await syncPayoutAccountIfNeeded(acc, { strict: false });
 
     saveLocalState();
-    setSaveStatus("saved", "Guardado");
+    if (!syncTimer) setSaveStatus("saved", "Guardado");
     return state.siteId;
   } catch (err) {
     setSaveStatus("error", "Guardado aquí");
@@ -698,6 +698,7 @@ function syncToServer(options = {}) {
 
 function scheduleServerSync() {
   saveLocalState();
+  if (state.account?.token) setSaveStatus("saving", "Guardando…");
   if (state.step === 4 && !state.editMode) updateChecklistBanner();
   schedulePreview();
   clearTimeout(syncTimer);
@@ -990,12 +991,14 @@ async function publishStoreNow() {
     toast("Guarda o cancela el lote antes de publicar.");
     return;
   }
-  if (!state.editMode) {
+  if (!state.editMode || state.fromCodia) {
     const zones = state.draft.contact.delivery_zones || [];
     if (validDeliveryZones(zones).length !== zones.length) {
       toast("Completa cada zona con un CP o una dirección y su radio.");
       return;
     }
+  }
+  if (!state.editMode) {
     const clabeCheck = validateClabe(state.payoutInput.clabe);
     if (!clabeCheck.empty && !clabeCheck.valid) {
       state.step = 4;
@@ -2259,6 +2262,11 @@ function renderEditProfile() {
     renderPhotoInfoCard(),
     profilePhotoTools(),
     renderPhotoGuideCard(),
+    state.fromCodia && !state.customTemplate ? h("details", {
+      class: "catalog-more profile-style", open: !!state.styleOpen,
+      ontoggle: e => { if (e.target.isConnected) state.styleOpen = e.target.open; },
+    }, h("summary", {}, "Estilo de tu página"),
+      h("div", { class: "profile-fields" }, ...storeStyleFields(false))) : null,
     h("div", { class: "profile-fields" },
       profileField("Nombre de tu tienda", "pf-name", d.name, { maxlength: 80, oninput: bind((v) => { d.name = v; }) }),
       profileField("Descripción corta", "pf-tagline", d.tagline, { maxlength: 140, placeholder: "La frase principal de tu tienda", oninput: bind((v) => { d.tagline = v; }) }),
@@ -2267,7 +2275,7 @@ function renderEditProfile() {
       // Correo y WhatsApp no se editan aquí (pedido de Diego): viven en
       // «Textos y estilo» de Mi negocio y, para la cuenta, en el resumen de
       // descubre. El valor ya guardado se conserva intacto.
-      profileField("Dirección", "pf-address", d.contact.address, { maxlength: 120, placeholder: "Calle y colonia", oninput: bind((v) => { d.contact.address = v; }) }),
+      state.fromCodia ? deliveryZonesEditor(d.contact) : profileField("Dirección", "pf-address", d.contact.address, { maxlength: 120, placeholder: "Calle y colonia", oninput: bind((v) => { d.contact.address = v; }) }),
       holidayAlertCard(d.contact, { onChange: () => scheduleServerSync() }),
       hoursEditor(d.contact, { inputId: "pf-hours", onChange: () => scheduleServerSync() }),
     ),
@@ -2301,13 +2309,18 @@ function renderWizardPhotos() {
 }
 
 function renderStep2() {
-  const d = state.draft;
-
   return h("div", { class: "step-container" },
     h("div", { class: "step-head" },
       h("h1", { tabindex: "-1" }, "Elige el estilo y tus fotos"),
     ),
 
+    ...storeStyleFields(true),
+  );
+}
+
+function storeStyleFields(includePhotos) {
+  const d = state.draft;
+  return [
     h("div", { class: "field" },
       h("label", {}, "Tipo de ilustración"),
       h("div", { class: "art-grid market-art-grid", role: "group", "aria-label": "Tipo de ilustración" },
@@ -2335,7 +2348,7 @@ function renderStep2() {
       !state.config.market_cover_art ? h("span", { class: "field-help" }, "Puedes probar estas portadas aquí. Para publicarlas, actualiza el servidor.")
         : d.cover_url ? h("span", { class: "field-help" }, "Tu foto de portada está visible. Si la quitas, se verá la ilustración elegida.") : null,
     ),
-    renderWizardPhotos(),
+    includePhotos ? renderWizardPhotos() : null,
 
     h("div", { class: "field" },
       h("label", {}, "Estilo de tu página"),
@@ -2349,6 +2362,7 @@ function renderStep2() {
               pushUndoSnapshot();
               state.styleTouched = true;
               state.draft.theme = st.id;
+              if (!state.draft.cover_art) state.draft.cover_art = STYLE_COVER_ART;
               scheduleServerSync();
               renderAll();
             },
@@ -2407,7 +2421,7 @@ function renderStep2() {
       ),
     ),
 
-  );
+  ];
 }
 
 /* ---------- Categoría asistida en la ficha (punto 38) -------------------
@@ -3627,12 +3641,7 @@ async function hydrateExistingSite(siteId) {
     state.published = s.status === "PUBLISHED";
     if (state.published) state.publishedUrl = publishedStoreUrl(s.slug);
     const sp = s.spec || {};
-    let cover = sp.cover_url || "";
-    if (!state.config.browser_demo) {
-      const doc = await api("GET", `/v1/sites/${siteId}/document`).catch(() => null);
-      const hero = doc?.document?.root?.children?.find(n => n.id === "hero_main");
-      cover = hero?.props?.image_url || "";
-    }
+    const cover = state.config.browser_demo ? sp.cover_url || "" : "";
     // La dirección se guarda junto con el horario («calle · horario»): se separa
     // sin corromper jamás una dirección que traiga «·» adentro.
     const { address, hours } = splitContactAddress(sp.contact?.address || "");
@@ -3675,7 +3684,10 @@ async function hydrateExistingSite(siteId) {
       }) : [],
     };
     // Portada y promoción publicadas viven en el documento (hero_main), no en el spec.
-    const doc = await api("GET", `/v1/sites/${siteId}/document`).catch(() => null);
+    const doc = state.config.browser_demo ? null : await api("GET", `/v1/sites/${siteId}/document`).catch(() => null);
+    state.customTemplate = Boolean(doc?.document?.template_id);
+    const savedPad = doc?.document?.tokens?.["btn-pad"];
+    state.draft.buttonSize = Object.keys(BUTTON_SIZE_OPTIONS).find(key => BUTTON_SIZE_OPTIONS[key].pad === savedPad) || "md";
     const hero = profileHeroFromDocument(doc);
     if (hero.coverUrl) state.draft.cover_url = hero.coverUrl;
     if (hero.promo) state.draft.promoBanner = hero.promo;
