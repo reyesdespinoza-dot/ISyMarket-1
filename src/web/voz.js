@@ -42,7 +42,7 @@ export function voiceSupported() {
 }
 
 /** One active recognizer. React to renders without starting a second microphone session. */
-export function continuousDictation({ onText, onStatus, onError }) {
+export function continuousDictation({ onText, onStatus, onError, onSpeechActivity }) {
   let turn = null;
   let active = null;
   let restart = null;
@@ -67,6 +67,8 @@ export function continuousDictation({ onText, onStatus, onError }) {
     rec.continuous = true;
     rec.interimResults = true;
     rec.onstart = () => { if (active === rec) onStatus("listening"); };
+    rec.onspeechstart = () => { if (active === rec) onSpeechActivity?.(true); };
+    rec.onspeechend = () => { if (active === rec) onSpeechActivity?.(false); };
     rec.onresult = (event) => {
       if (active !== rec) return;
       const final = [], interim = [];
@@ -85,6 +87,7 @@ export function continuousDictation({ onText, onStatus, onError }) {
     rec.onend = () => {
       if (active !== rec) return;
       active = null;
+      onSpeechActivity?.(false);
       if (turn === session) {
         onStatus("starting");
         restart = setTimeout(start, 360);

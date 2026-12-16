@@ -58,7 +58,12 @@ function init(cfg: { v: string; synth: "blocked" | "stalled" | "fast"; gum: "rej
     ? { cancel() {}, getVoices: () => [], speak(u: any) { queueMicrotask(() => { if (u.onerror) u.onerror(); }); } }
     : cfg.synth === "stalled"
       ? { cancel() {}, getVoices: () => [], speak(u: any) { queueMicrotask(() => { if (u.onstart) u.onstart(); }); } }
-      : { cancel() {}, getVoices: () => [], speak(u: any) { setTimeout(() => { if (u.onend) u.onend(); }, 30); } };
+      : { cancel() {}, getVoices: () => [], speak(u: any) {
+        if (u.text.startsWith("Entendí:")) {
+          (window as any).__voiceEcho = { text: u.text, listening: Boolean((window as any).__activeRec) };
+        }
+        setTimeout(() => { if (u.onend) u.onend(); }, 30);
+      } };
   try { Object.defineProperty(window, "speechSynthesis", { configurable: true, value: synth }); } catch {}
 
   // Dictado simulado: reconocedor falso; getUserMedia responde SIN abrir
@@ -225,7 +230,7 @@ test("Nodo 9: con audio bloqueado el campo anticipado queda usable <300 ms y esc
   }
 }, 150_000);
 
-test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisión visual [Sí]/[Corregir] tras la pausa, sin confirmación por voz", async () => {
+test("Dictado simulado: silencio, confirmación por voz y botones de respaldo", async () => {
   const h = harness(undefined, { webDir: `${import.meta.dir}/../src/web` });
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: h.app });
   const browser = await chromium.launch({ executablePath: CHROME });
@@ -248,7 +253,7 @@ test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisió
     /** Dictado simulado: espera el turno de ESA fase con su reconocedor ya
      *  ARMADO (tras la pausa/corrección el REC se rearma unos ms después de
      *  cambiar la fase; hablar antes de eso se descarta) y habla. Sólo en
-     *  answering: en confirm el micrófono queda en pausa y se decide por toque. */
+     *  answering o confirm, después de terminar el audio de CoDIA. */
     const dictate = async (text: string, phase: Phase) => {
       await page.locator(`[data-phase="${phase}"]`).waitFor();
       await page.waitForFunction((p) => {
@@ -258,8 +263,7 @@ test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisió
       const delivered = await page.evaluate((t) => (window as any).__dictate(t), text);
       expect(delivered).toBe(true); // habló al REC activo, no a uno pausado
     };
-    /** Tras la pausa del dictado llega la revisión visual: la transcripción con
-     *  [Sí] [Corregir] habilitados y el micrófono en pausa (modo «Detener»). */
+    /** Los botones siguen disponibles cuando llega la revisión. */
     const reviewShown = async () => {
       await page.locator('[data-phase="confirm"]').waitFor();
       const manual = page.locator(".dz-echo-actions .btn");
@@ -269,7 +273,7 @@ test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisió
       expect(await page.locator(".dz-mic-controls .btn").textContent()).toBe("Detener");
     };
 
-    await page.goto(server.url.href + "descubre");
+    await page.goto(process.env.ISYMARKET_VOICE_DEMO_URL || server.url.href + "descubre");
 
     // Q1 «¿Qué ofreces?»: la transcripción anuncia lo dictado (nodo 6).
     await title().filter({ hasText: "¿Qué producto o servicio ofreces?" }).waitFor();
@@ -280,7 +284,12 @@ test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisió
     await reviewShown(); // tras la pausa del dictado, la revisión [Sí]/[Corregir] llega sola
     expect(await confirmText()).toContain("impresión de lonas");
     await page.screenshot({ path: `${OUT}/voz-simulada-q1-confirmar-390px.png` });
-    await page.locator("#dz-yes").click();
+    await dictate("No sé", "confirm");
+    expect(await confirmText()).toContain("impresión de lonas");
+    const echo = await page.evaluate(() => (window as any).__voiceEcho);
+    expect(echo.text).toContain("impresión de lonas");
+    expect(echo.listening).toBe(false);
+    await dictate("Sí.", "confirm");
     await title().filter({ hasText: "eslogan" }).waitFor();
     await page.locator('[data-phase="answering"]').waitFor();
 
@@ -296,14 +305,14 @@ test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisió
     await dictate("Ferretería El Tornillo", "answering");
     await reviewShown();
     expect(await confirmText()).toContain("Ferretería El Tornillo");
-    await page.locator(".dz-echo-actions .btn", { hasText: "Corregir" }).click();
+    await dictate("No", "confirm");
     await page.locator('[data-phase="answering"]').waitFor();
     expect(await page.locator("[data-dz-transcript]").textContent()).toContain("Tu respuesta aparecerá aquí.");
     await dictate("Tornillería Buen Paso", "answering");
     await reviewShown();
     expect(await confirmText()).toContain("Tornillería Buen Paso");
     // …y «Sí» lo confirma.
-    await page.locator("#dz-yes").click();
+    await dictate("Sí", "confirm");
     await title().filter({ hasText: "código postal" }).waitFor();
     await page.locator('[data-phase="answering"]').waitFor();
 
@@ -336,6 +345,11 @@ test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisió
     await page.locator("#dz-yes").click();
     await title().filter({ hasText: "¿Qué te gustaría lograr primero?" }).waitFor();
 
+    await dictate("vender más", "answering");
+    await reviewShown();
+    await dictate("Sí", "confirm");
+    await page.locator("#dz-app[data-screen=proposal]").waitFor();
+
     await context.close();
 
     // Mismo arranque por voz simulada en 320 px (sanity del recorrido audible).
@@ -348,9 +362,20 @@ test("Nodos 6 y 12 (dictado simulado): transcripción aria-live polite, revisió
     await p320.locator('[data-phase="answering"]').waitFor();
     expect(await p320.locator("[data-dz-transcript]").getAttribute("aria-live")).toBe("polite");
     await p320.waitForFunction(() => Boolean((window as any).__activeRec));
-    await p320.evaluate(() => (window as any).__dictate("Tacos al pastor"));
+    await p320.evaluate(() => {
+      const w = window as any;
+      w.__activeRec.onspeechstart();
+      w.__dictate("Tacos al pastor");
+    });
+    await p320.waitForTimeout(1100);
+    expect(await p320.locator('[data-phase="confirm"]').count()).toBe(0);
+    const silenceStart = await p320.evaluate(() => {
+      (window as any).__activeRec.onspeechend();
+      return performance.now();
+    });
     await p320.locator('[data-phase="confirm"]').waitFor();
     expect(await p320.locator(".dz-echo-text").textContent()).toContain("Tacos al pastor");
+    expect((await p320.evaluate(() => performance.now())) - silenceStart).toBeGreaterThanOrEqual(950);
     await p320.screenshot({ path: `${OUT}/voz-simulada-q1-confirmar-320px.png` });
     await p320.locator("#dz-yes").click();
     await p320.locator("#dz-question").filter({ hasText: "eslogan" }).waitFor();
