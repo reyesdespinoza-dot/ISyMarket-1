@@ -284,6 +284,8 @@ export function cleanWhatsAppDigits(raw) {
 /* ---------- WhatsApp con lada y país ---------- */
 
 /** Países con lada para pedir por WhatsApp. México primero: es el predeterminado. */
+export const EMAIL_DOMAINS = ["gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "live.com", "outlook.es", "hotmail.es"];
+
 export const WHATSAPP_COUNTRIES = [
   { id: "mx", label: "México", cc: "52", localLens: [10, 11], example: "55 1234 5678" },
   { id: "us", label: "Estados Unidos / Canadá", cc: "1", localLens: [10], example: "415 555 2671" },

@@ -20,6 +20,7 @@ import {
   splitWhatsAppNumber,
   WHATSAPP_DEFAULT_COUNTRY,
   WHATSAPP_COUNTRIES,
+  EMAIL_DOMAINS,
   whatsappCountry,
   whatsappFullNumber,
   clampCropPan,
@@ -333,6 +334,14 @@ async function importApi(method, path, body, idempotencyKey) {
 const catalogImportWidgets = new Map();
 let catalogImportSite = null;
 let wizardBatchKind = null;
+
+function advanceToPublish() {
+  state.step = 4;
+  saveLocalState();
+  renderAll();
+  $(".step-head h1")?.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
 function getCatalogImportWidget(fixedKind = null) {
   const siteId = state.siteId;
   if (!siteId || !state.account?.token) {
@@ -376,11 +385,7 @@ function getCatalogImportWidget(fixedKind = null) {
             $(".step-head h1")?.focus({ preventScroll: true });
             window.scrollTo(0, 0);
           } else if (current && advance && loaded && !state.editMode && state.step === 3) {
-            state.step = 4;
-            saveLocalState();
-            renderAll();
-            $(".step-head h1")?.focus({ preventScroll: true });
-            window.scrollTo(0, 0);
+            advanceToPublish();
           } else {
             renderAll();
             if (!loaded) toast("Lote guardado. Recarga para ver los cambios.", "error");
@@ -1246,7 +1251,7 @@ function businessContactFields(contact) {
   country.addEventListener("change", updatePhone);
   phone.addEventListener("input", updatePhone);
 
-  const domains = ["gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "live.com", "outlook.es", "hotmail.es"];
+  const domains = EMAIL_DOMAINS;
   const list = h("div", { id: "email-domains", class: "email-domains", role: "listbox", hidden: true, "aria-label": "Correos sugeridos" });
   const email = h("input", { id: "f-email", class: "input", type: "email", maxlength: 120,
     autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "nombre@gmail.com",
@@ -2760,7 +2765,7 @@ function renderProductEditorForm() {
     },
   });
 
-  const saveProduct = (e) => {
+  const saveProduct = async (e) => {
     e.preventDefault();
     if (pd.photoUploading) { toast("Espera a que terminen de cargarse las fotos."); return; }
     const kind = normalizeOfferKind(pd.kind);
@@ -2828,6 +2833,14 @@ function renderProductEditorForm() {
     state.newOfferKind = "product";
     scheduleServerSync();
     renderAll();
+    if (isNew && !state.editMode && state.step === 3) {
+      if (state.account?.token || state.config.dev_signup) {
+        const saved = await syncToServer({ createIfMissing: true }).catch(() => null);
+        if (!saved) return toast("La ficha quedó en este navegador. Revisa el guardado antes de publicar.", "error");
+      }
+      if (state.step !== 3 || state.editingProductIdx !== null || wizardBatchKind) return;
+      advanceToPublish();
+    }
     toast(isNew ? (kind === "service" ? "Servicio agregado" : "Producto agregado") : "Ficha actualizada");
   };
 
@@ -3352,6 +3365,9 @@ function renderStep4() {
             !state.config.browser_demo && h("a", { class: "btn-wa", href: buildWhatsAppShareUrl(d.name, state.publishedUrl), target: "_blank", rel: "noopener noreferrer" }, "Compartir por WhatsApp"),
             !state.config.browser_demo && h("button", { type: "button", class: "btn-primary", onclick: () => downloadPrintableQrPoster(d.name, state.publishedUrl) }, "Descargar QR para imprimir"),
             h("a", { class: "btn-secondary", href: state.publishedUrl, target: "_blank", rel: "noopener noreferrer" }, state.config.browser_demo ? "Abrir aquí" : "Abrir mi página"),
+            state.codiaWizard && state.siteId ? h("a", { class: "btn-secondary",
+              href: "/facil?" + new URLSearchParams({ site: state.siteId, editar: "1", desde: "codia", seccion: "perfil" }),
+            }, "Administrar mi tienda") : null,
             state.slug ? h("a", { class: "btn-secondary", href: `/tienda/${state.slug}`, target: "_blank", rel: "noopener noreferrer" }, "Ver checkout CoDi / Pey") : null,
             !state.config.browser_demo && h("button", {
               type: "button",
@@ -3597,6 +3613,12 @@ function renderChrome() {
     const guideBtn = $("#guide-toggle-btn");
     if (guideBtn) guideBtn.hidden = true;
   } else {
+    if (state.codiaWizard) {
+      const url = new URL(location.href);
+      url.searchParams.set("paso", String(state.step));
+      if (state.siteId) url.searchParams.set("site", state.siteId);
+      if (url.href !== location.href) history.replaceState(null, "", url);
+    }
     if (counter) {
       counter.textContent = `Paso ${state.step} de 4`;
       counter.dataset.edit = "";
@@ -3898,7 +3920,9 @@ function selectEditSection(section) {
 
 async function boot() {
   const params = new URLSearchParams(location.search);
-  const resumeDraft = loadLocalState(params.get("site"), params.get("editar") === "1" && params.get("desde") === "codia");
+  const codiaEntry = params.get("desde") === "codia";
+  state.codiaWizard = codiaEntry && params.get("editar") !== "1";
+  const resumeDraft = loadLocalState(params.get("site"), codiaEntry);
   const requested = STYLE_OPTIONS.find((style) => style.id === params.get("estilo"));
   if (requested && !params.has("site") && !params.has("editar")) {
     if (!resumeDraft && !state.siteId) {
@@ -3994,7 +4018,7 @@ async function boot() {
   }
   const localProducts = resumeDraft && state.fromCodia ? state.draft.products : [];
   const loaded = state.siteId && state.account?.token && await hydrateExistingSite(state.siteId);
-  if (state.fromCodia && paramSite && !loaded) {
+  if (codiaEntry && paramSite && !loaded) {
     const message = !state.account?.token || [401,403,404].includes(state.loadError?.status)
       ? "Abre Mi negocio con la cuenta que creó esta tienda y selecciona la tienda correcta."
       : "No se pudo cargar la tienda. Reintenta cuando el servidor esté disponible.";

@@ -8,7 +8,7 @@
 
 import { allCategoryChoices, prohibitedMatch } from "./taxonomy.js";
 import { STYLE_COVER_ART } from "./escaparate.js";
-import { BUTTON_SIZE_OPTIONS, STYLE_OPTIONS, generateSku, renderLocalPreviewHtml, slugifyStoreName } from "./facil_logic.js";
+import { EMAIL_DOMAINS, BUTTON_SIZE_OPTIONS, STYLE_OPTIONS, generateSku, renderLocalPreviewHtml, slugifyStoreName } from "./facil_logic.js";
 import { hasConsent } from "./avisos.js";
 import { ZONAS_MX } from "./zonas_mx.js";
 import {
@@ -332,6 +332,7 @@ function resetAll() {
   state.editError = "";
   state.zoneAlt = false;
   state.created = null;
+  state.contact = { email: "", phone: "" };
   state.namePicks = [];
   state.qError = "";
   state.proposal = null;
@@ -949,7 +950,8 @@ function contactReady() {
 
 function buildSpec(draft, style) {
   const spec = {
-    name: String(draft.name).slice(0, 60),
+    name: String(draft.name).slice(0, 80),
+    business_giro: draft.business_giro || "",
     tagline: (String(draft.tagline || "Pedidos en línea").trim() || "Pedidos en línea").slice(0, 140),
     about: String(draft.about || "").slice(0, 800),
     theme: style.id,
@@ -957,7 +959,7 @@ function buildSpec(draft, style) {
     accent: draft.accent || "#0f766e",
     palette: { bg: style.bg, surface: style.surface, text: style.text, accent: draft.accent || "#0f766e" },
     contact: {
-      whatsapp: "",
+      whatsapp: draft.contact?.whatsapp || "",
       email: draft.contact?.email || "",
       phone: draft.contact?.phone || "",
       address: String(draft.contact?.address || "").slice(0, 180),
@@ -1041,7 +1043,14 @@ function persistHandoff(draft, siteId, slug, account) {
   } catch {}
 }
 
-/** Dueño de la tienda recién creada: entra directo a editar (sin guía). */
+function wizardUrl(siteId) {
+  const url = new URL("./facil", import.meta.url);
+  url.search = new URLSearchParams({ desde: "codia", guia: "0", paso: "2" });
+  if (siteId) url.searchParams.set("site", siteId);
+  return url.pathname + url.search;
+}
+
+/** Gestión de una tienda existente. */
 function editUrl(siteId, section) {
   const url = new URL("./facil", import.meta.url);
   url.search = new URLSearchParams({ site: siteId, guia: "0", editar: "1", desde: "codia" });
@@ -1098,6 +1107,8 @@ async function createMyPage() {
   render();
   try {
     const draft = { ...state.proposal.draft, contact: { ...state.proposal.draft.contact } };
+    draft.business_giro = String(state.answers.what || "").trim().slice(0, 120);
+    if (state.contact.shareWhatsApp) draft.contact.whatsapp = "52" + phoneDigits(state.contact.phone);
     if (state.contact.shareEmail) draft.contact.email = state.contact.email.trim();
     if (state.contact.sharePhone) draft.contact.phone = phoneDigits(state.contact.phone);
     if (state.config?.style_cover_art && !draft.cover_art) draft.cover_art = STYLE_COVER_ART;
@@ -1133,18 +1144,9 @@ async function createMyPage() {
     });
     persistHandoff(draft, siteId, slug, account);
     state.creating = false;
-    if (!siteId) {
-      // Sin cuenta ni sitio (alta no configurada): el Modo Fácil sigue el alta.
-      window.location.href = "/facil?guia=0&autostart=1";
-      return;
-    }
-    state.created = { siteId, slug, account, draft, published: false, publishedUrl: null, error: "" };
-    state.screen = "created";
-    rememberCreated(siteId);
-    render();
-    window.scrollTo(0, 0);
-    // Texto y voz de éxito: la vista queda abierta, sin redirección ni pasos extra.
-    say(CREATED_TEXT, "created").catch(() => {});
+    if (siteId) rememberCreated(siteId);
+    codiaStop();
+    window.location.replace(wizardUrl(siteId));
   } catch (err) {
     state.creating = false;
     state.createError = err?.status ? `${CREATE_ERROR} (${err.status})` : CREATE_ERROR;
@@ -1830,7 +1832,7 @@ function renderContactBlock() {
   const emailError = contactFieldError("email");
   const phoneError = contactFieldError("phone");
   const emailInput = h("input", {
-    id: "dz-email",
+    id: "dz-email", list: "dz-mail-domains",
     class: "dz-input",
     type: "email",
     inputmode: "email",
@@ -1840,7 +1842,14 @@ function renderContactBlock() {
     "aria-label": "Correo electrónico",
     "aria-invalid": emailError ? "true" : "false",
     "aria-describedby": "dz-email-error",
-    oninput: (e) => { state.contact.email = e.target.value; syncCreate(); },
+    oninput: (e) => {
+      state.contact.email = e.target.value;
+      const [name, prefix = ""] = e.target.value.trim().split("@");
+      document.getElementById("dz-mail-domains").replaceChildren(...EMAIL_DOMAINS
+        .filter(domain => name && domain.startsWith(prefix.toLowerCase()))
+        .map(domain => h("option", { value: name + "@" + domain })));
+      syncCreate();
+    },
   });
   const phoneInput = h("input", {
     id: "dz-phone",
@@ -1858,13 +1867,14 @@ function renderContactBlock() {
   });
   return h("div", { class: "dz-contact" },
     h("p", { class: "dz-sug-title" }, "Para crear tu cuenta"),
+    h("datalist", { id: "dz-mail-domains" }),
     h("label", { class: "dz-field" }, h("span", {}, "Correo electrónico"), emailInput,
       h("span", { class: "dz-field-error", id: "dz-email-error", role: "alert", "aria-live": "polite" }, emailError)),
     h("label", { class: "dz-field" }, h("span", {}, "Teléfono"),
       h("div", { class: "dz-phone-row" }, h("span", { class: "dz-phone-prefix" }, "México +52"), phoneInput),
       h("span", { class: "dz-field-error", id: "dz-phone-error", role: "alert", "aria-live": "polite" }, phoneError)),
     h("p", { class: "dz-plan-help" }, "Los datos de tu cuenta son privados. Elige qué mostrar en tu tienda."),
-    ...[["shareEmail", "Mostrar correo"], ["sharePhone", "Mostrar teléfono"]].map(([key, label]) =>
+    ...[["shareEmail", "Mostrar correo"], ["sharePhone", "Mostrar teléfono"], ["shareWhatsApp", "Usar este número para WhatsApp"]].map(([key, label]) =>
       h("label", {}, h("input", { type: "checkbox", checked: !!state.contact[key], onchange: e => { state.contact[key] = e.target.checked; } }), " " + label)),
     state.contactError ? h("p", { class: "dz-plan-error", id: "dz-contact-error" }, state.contactError) : null,
   );
@@ -1905,7 +1915,8 @@ function renderCreated() {
   }, label);
   const actions = h("div", { class: "dz-created-actions" },
     // «Tienda» entra al menú de Editar («Perfil» sigue en fotos por compatibilidad del editor).
-    h("a", { class: "btn primary big", href: editUrl(c.siteId) }, EDIT_CTA),
+    c.published ? h("a", { class: "btn primary big", href: editUrl(c.siteId) }, EDIT_CTA)
+      : h("a", { class: "btn primary big", href: wizardUrl(c.siteId) }, "Continuar en Estilo y fotos"),
     h("a", { class: "btn ghost", href: editUrl(c.siteId, "fotos") }, EDIT_PROFILE_CTA),
     h("a", { class: "btn ghost", href: editUrl(c.siteId, "productos") }, EDIT_PRODUCTS_CTA),
     h("a", { class: "btn ghost", href: editUrl(c.siteId, "contacto") }, "Contacto público"),
@@ -1925,7 +1936,7 @@ function renderCreated() {
     c.publishedUrl ? h("p", { class: "dz-created-url" }, h("a", { href: c.publishedUrl, target: "_blank", rel: "noopener" }, c.publishedUrl)) : null,
     h("p", { class: "dz-plan-note" }, c.published
       ? "Ya está publicada. Los cambios que hagas después se guardan como borrador antes de publicarse."
-      : "Agrega lo que vendes en Producto/Servicio y elige tu contacto público. Publica desde Perfil."),
+      : "Continúa con tu diseño, agrega lo que vendes y revisa tu tienda antes de publicar."),
     c.error ? h("p", { class: "dz-plan-error" }, c.error) : null,
     h("div", { class: "dz-created-preview" },
       h("div", { class: "dz-vp-seg", role: "group", "aria-label": "Vista previa en celular o computadora" },

@@ -52,6 +52,87 @@ test("Modo Fácil guarda WhatsApp con lada y completa el correo en el paso 1", a
   }
 }, 30000);
 
+test("Siete respuestas de CoDIA llevan a Estilo, catálogo y confirmación de una sola tienda", async () => {
+  const h = harness(undefined, { webDir: `${import.meta.dir}/../src/web` });
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: h.app });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || (process.platform === "win32"
+    ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "/usr/bin/google-chrome") });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    page.setDefaultTimeout(7000);
+    const errors: string[] = [];
+    page.on("pageerror", e => errors.push(e.message));
+    await page.addInitScript(version => {
+      if (window !== window.top || location.pathname !== "/descubre") return;
+      localStorage.setItem("ism.consent", JSON.stringify({ version, terms: true, cookies: { essential: true } }));
+      localStorage.setItem("ism.descubre.progress.v2", JSON.stringify({ qIndex: 6, answers: {
+        what: "Pan artesanal", sloganText: "Pan del día", name: "La Espiga",
+        zone: { cp: "06000", municipio: "Cuauhtémoc", estado: "Ciudad de México" },
+        customersText: "Vecinos", payments: ["efectivo"], goals: ["pedidos"]
+      } }));
+    }, CONSENT_VERSION);
+    await page.route("**/v1/config", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), payments_mode: "fixture" } });
+    });
+    await page.goto(`http://127.0.0.1:${server.port}/descubre`);
+    await page.fill("#dz-email", "privado@example.org");
+    await page.fill("#dz-phone", "5512345678");
+    await page.getByLabel("Usar este número para WhatsApp").check();
+    await page.click("#dz-create");
+    await page.waitForSelector(".style-grid");
+    const url = new URL(page.url());
+    expect(url.pathname).toBe("/facil");
+    expect(url.searchParams.get("paso")).toBe("2");
+    expect(await page.locator("#f-name, #f-giro, #dz-create").count()).toBe(0);
+    await page.click("#prev-btn");
+    expect(await page.inputValue("#f-name")).toBe("La Espiga");
+    expect(await page.inputValue("#f-giro")).toBe("Pan artesanal");
+    expect(await page.inputValue("#f-wa")).toBe("5512345678");
+    expect(await page.inputValue("#f-email")).toBe("");
+    await page.click("#next-btn");
+    await page.click("#next-btn");
+    await page.waitForSelector(".wizard-catalog-actions");
+    expect(await page.locator(".wizard-catalog-button").count()).toBe(4);
+    await page.click("#add-service-btn");
+    await page.fill("#p-name", "Clase de pan");
+    await page.fill("#p-price", "340");
+    await page.selectOption("#p-cat", { index: 2 });
+    await page.getByText("Guardar servicio", { exact: true }).click();
+    await page.waitForSelector("#publish-now-btn");
+    expect(new URL(page.url()).searchParams.get("paso")).toBe("4");
+    await page.click("#prev-btn");
+    await page.click("#add-products-batch-btn");
+    await page.fill(".batch-item input[maxlength='80']", "Pan dulce");
+    await page.fill(".batch-item input[inputmode=decimal]", "25");
+    await page.selectOption(".batch-item select", { index: 2 });
+    await page.fill(".batch-item input[type=number]", "4");
+    await page.locator(".batch-catalog").getByRole("button", { name: "Guardar", exact: true }).click();
+    await page.waitForSelector("#publish-now-btn");
+    expect(new URL(page.url()).searchParams.get("paso")).toBe("4");
+    await page.reload();
+    await page.click("#publish-now-btn");
+    await page.waitForSelector("#publish-confirm-title");
+    const sites = h.db.query("SELECT id, status, spec FROM sites").all() as { id: string; status: string; spec: string }[];
+    expect(sites.length).toBe(1);
+    expect(url.searchParams.get("site")).toBe(sites[0]!.id);
+    expect(sites[0]!.status).toBe("DRAFT");
+    expect(JSON.parse(sites[0]!.spec).contact.address).toContain("06000");
+    expect(JSON.parse(sites[0]!.spec).tagline).toBe("Pan del día");
+    await page.getByText("Sí, publicar", { exact: true }).click();
+    await page.waitForSelector("#published-card");
+    await page.getByText("Administrar mi tienda", { exact: true }).click();
+    await page.click('[data-edit-section="productos"]');
+    expect(await page.locator(".product-row").count()).toBe(2);
+    expect(errors).toEqual([]);
+  } finally {
+    await browser.close();
+    await server.stop(true);
+    h.app.close();
+    h.db.close();
+  }
+}, 40000);
+
 test("Desde CoDIA se usa el catálogo de Modo Fácil y Guardar avanza a Cobros", async () => {
   const h = harness(undefined, { webDir: `${import.meta.dir}/../src/web` });
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: h.app });

@@ -75,6 +75,7 @@ export interface WhatsAppCountry {
   localLens: number[];
   example: string;
 }
+export declare const EMAIL_DOMAINS: string[];
 export declare const WHATSAPP_COUNTRIES: WhatsAppCountry[];
 export declare const WHATSAPP_DEFAULT_COUNTRY: string;
 export declare function whatsappCountry(id: unknown): WhatsAppCountry;
