@@ -398,6 +398,15 @@ export function setProducts(db: DB, p: Principal, id: string, body: Record<strin
            kind = excluded.kind, stock_qty = excluded.stock_qty, condition = excluded.condition, video_url = excluded.video_url,
            active = 1, position = excluded.position, updated_at = excluded.updated_at`,
       ).run(newId("prd"), id, r.sku, r.name, r.description, r.category, r.price_cents, r.image_url, JSON.stringify(gallery), subcategory, JSON.stringify(delivery), JSON.stringify(r.variants), r.shippable ? 1 : 0, kind, stock, condition, videoUrl, position + pos, now, now);
+      if (adding) {
+        const ref = (body.products as Record<string, unknown>[])[pos]?.seller_sku;
+        if (ref !== undefined && ref !== "") {
+          if (p.kind !== "human" || typeof ref !== "string" || !ref.trim() || ref.trim().length > 64 || /[\x00-\x1f]/.test(ref)) {
+            throw invalid("SKU privado inválido. Usa hasta 64 caracteres.");
+          }
+          db.query("INSERT INTO seller_product_refs (site_id, sku, seller_sku) VALUES (?, ?, ?)").run(id, r.sku, ref.trim());
+        }
+      }
       // Keep existing merchant_offers synchronized bidirectionally without wiping inventory or COGS history.
       db.query(
         `UPDATE merchant_offers SET name = ?, description = ?, category = ?, price_cents = ?, image_url = ?, available = 1, revision = revision + 1, updated_at = ?
@@ -522,6 +531,15 @@ export async function analyzeSiteMediaAssist(db: DB, p: Principal, siteId: strin
     throw new MarketError(503, "AI_MODEL_UNAVAILABLE", `El análisis local de la foto no está disponible en este momento (${reason}). Inténtalo de nuevo más tarde; la foto no se guardó ni salió de este proceso.`);
   });
   return { mask_base64: Buffer.from(analysis.mask).toString("base64"), bounds: analysis.bounds };
+}
+
+export function getSellerSite(db: DB, p: Principal, id: string) {
+  const site = getSite(db, p, id); // checks tenant and site:read before any private lookup
+  if (p.kind !== "human") return site;
+  const refs = db.query<{ sku: string; seller_sku: string }, [string]>(
+    "SELECT r.sku, r.seller_sku FROM seller_product_refs r JOIN site_products p USING(site_id, sku) WHERE r.site_id = ? AND p.active = 1"
+  ).all(id);
+  return refs.length ? { ...site, seller_skus: Object.fromEntries(refs.map(r => [r.sku, r.seller_sku])) } : site;
 }
 
 export function getSite(db: DB, p: Principal, id: string) {

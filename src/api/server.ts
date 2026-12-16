@@ -21,7 +21,7 @@ import { mintAgentToken, mintDelegateToken, registerUser, whoami } from "../mark
 import { heartbeat, inspectContract, listMyEvents, paymentQuote, reportProgress, requestAcceptance, setWorkerAvailability, setWorkerCapabilities, taskFeedback, taskStatus, workerStatus } from "../market/work";
 import { awardBid, getTask, listBids, listTasks, publishTask, submitBid } from "../market/tasks";
 import type { FixturePeyClient } from "../payments/fixture_pey";
-import { buildVersion, createSite, getSite, listDeploys, listMySites, listPublishedStores, listSiteMedia, listVersions, previewLink, publicCatalog, publishSite, renderDraftDocumentPreview, rollbackSite, servePreviewFile, servePublicFile, serveSiteMedia, setProducts, setSiteNegotiation, setSiteVecinito, updateSite, uploadSiteMedia } from "../commerce/sites";
+import { buildVersion, createSite, getSellerSite, getSite, listDeploys, listMySites, listPublishedStores, listSiteMedia, listVersions, previewLink, publicCatalog, publishSite, renderDraftDocumentPreview, rollbackSite, servePreviewFile, servePublicFile, serveSiteMedia, setProducts, setSiteNegotiation, setSiteVecinito, updateSite, uploadSiteMedia } from "../commerce/sites";
 import { MAX_VIDEO_BYTES, serveProductVideo, uploadProductVideo } from "../commerce/product_video";
 // CoDIA: import en línea propia para no ensanchar el diff de /media$ (otro agente).
 import { analyzeSiteMediaAssist } from "../commerce/sites";
@@ -206,7 +206,7 @@ r("GET", "/v1/contracts/:id/payments", ({ db, principal, params }) => listContra
 r("GET", "/v1/payments/:id", ({ db, principal, params }) => getPayment(db, principal(), params[0]!));
 r("POST", "/v1/payments/:id/refresh", ({ db, pay, principal, params }) => refreshPayment(db, pay, principal(), params[0]!));
 r("GET", "/v1/payments/:id/receipt", ({ db, principal, params }) => paymentReceipt(db, principal(), params[0]!));
-r("GET", "/v1/config", ({ pay, opts, req }) => ({ ...(opts.linq ? { linq_mode: opts.linq.mode } : {}), codia_local: localOptions(req, opts.workbench), codia_workspace: opts.workbench?.codia ? true : undefined, dev_signup: opts.devSignup, catalog_batch: true, market_cover_art: true, style_cover_art: true, studio_available: !!opts.workbench?.backends.some(b => !b.operatorOnly), payments_mode: pay.mode, payments_real: pay.mode === "live", ...(pay.pauseNewLinks ? { new_links_paused: true } : {}), assistant: opts.siteModel ? { model: opts.siteModel.name, fixture: opts.siteModel.fixture } : null, ai_editor: opts.converseAdapter ? { configured: true, provider: opts.converseAdapter.id, model: opts.converseAdapter.model } : { configured: false, provider: "local-parser", model: "deterministic-es-en" }, hosting: { name: (opts.hosting ?? LOCAL_HOSTING).name, mock: (opts.hosting ?? LOCAL_HOSTING).mock }, demo_store: opts.demoStoreSlug ?? null, video_url: opts.videoUrl ?? null, video_embed: !!opts.videoEmbed }), false);
+r("GET", "/v1/config", ({ pay, opts, req }) => ({ ...(opts.linq ? { linq_mode: opts.linq.mode } : {}), codia_local: localOptions(req, opts.workbench), codia_workspace: opts.workbench?.codia ? true : undefined, dev_signup: opts.devSignup, catalog_batch: true, seller_skus: true, market_cover_art: true, style_cover_art: true, studio_available: !!opts.workbench?.backends.some(b => !b.operatorOnly), payments_mode: pay.mode, payments_real: pay.mode === "live", ...(pay.pauseNewLinks ? { new_links_paused: true } : {}), assistant: opts.siteModel ? { model: opts.siteModel.name, fixture: opts.siteModel.fixture } : null, ai_editor: opts.converseAdapter ? { configured: true, provider: opts.converseAdapter.id, model: opts.converseAdapter.model } : { configured: false, provider: "local-parser", model: "deterministic-es-en" }, hosting: { name: (opts.hosting ?? LOCAL_HOSTING).name, mock: (opts.hosting ?? LOCAL_HOSTING).mock }, demo_store: opts.demoStoreSlug ?? null, video_url: opts.videoUrl ?? null, video_embed: !!opts.videoEmbed }), false);
 r("POST", "/v1/assistant/converse", ({ db, req, principal, body, opts }) => {
   const p = req.headers.has("authorization") ? principal() : null;
   return handleConversationalEdit(db, p, body, opts.converseAdapter ?? null);
@@ -250,7 +250,10 @@ const buyer = (req: Request, principal: () => Principal) => ({ token: req.header
 r("POST", "/v1/sites", ({ db, principal, body }) => createSite(db, principal(), body), true, true);
 r("POST", "/v1/sites/propose", ({ db, principal, body, opts }) => proposeSite(db, principal(), opts.siteModel ?? null, body));
 r("GET", "/v1/sites", ({ db, principal }) => listMySites(db, principal()));
-r("GET", "/v1/sites/:id", ({ db, principal, params }) => getSite(db, principal(), params[0]!));
+r("GET", "/v1/sites/:id", ({ db, principal, params, req }) =>
+  new URL(req.url).searchParams.get("seller_skus") === "1"
+    ? getSellerSite(db, principal(), params[0]!)
+    : getSite(db, principal(), params[0]!));
 r("POST", "/v1/sites/:id/spec", ({ db, principal, params, body }) => updateSite(db, principal(), params[0]!, body), true, true);
 // Hackatón §6: opt-in por tienda — pedidos online sólo se cobran tras aceptar el tiempo.
 r("POST", "/v1/sites/:id/negotiation", ({ db, principal, params, body }) => setSiteNegotiation(db, principal(), params[0]!, body), true, true);

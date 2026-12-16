@@ -1139,7 +1139,7 @@ function renderNodeHtml(
           const varBadges = prod.variants?.length
             ? `<div class="ism-var-list">${prod.variants.map((v) => `<span class="ism-chip">${esc(v.label)}: ${esc(v.options.join(" / "))}</span>`).join("")}</div>`
             : "";
-          const shipBadge = prod.shippable === false ? `<span class="ism-chip ism-chip-pickup">Solo en tienda</span>` : "";
+          const shipBadge = prod.shippable === false && !(prod.kind === "SERVICE" && prod.delivery_options?.length) ? `<span class="ism-chip ism-chip-pickup">Solo en tienda</span>` : "";
           const kindBadge = prod.kind === "SERVICE" ? `<span class="ism-chip">Servicio</span>` : prod.condition === "USED" ? `<span class="ism-chip">Usado</span>` : "";
           // Subcategoría (máx. 40) y entrega acordable (HOME|MEET): datos informativos del
           // catálogo nuevo; en filas viejas no existen y la tarjeta sale igual que antes.

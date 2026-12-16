@@ -271,3 +271,43 @@ describe("Editor posterior: carga HEIC y vitrinas publicadas", () => {
     h.db.close();
   });
 });
+
+test("el lote mantiene privado el SKU y publica descripción y preferencias por separado", async () => {
+  const h = harness();
+  try {
+    const u = await h.user("lote_privado");
+    const other = await h.user("otra_tienda");
+    const prov = await u.call("POST", "/v1/providers", { display_name: "Pan", kind: "HUMAN", capabilities: ["commerce"] });
+    const slug = "pan-lote";
+    const site = await u.call("POST", "/v1/sites", { provider_id: prov.json.id, slug, name: "Pan Sol" });
+    const base = `/v1/sites/${site.json.id}`;
+    const products = [
+      { sku: "LOTE-A", name: "Pan", price_cents: 4500, description: "Con nueces", seller_sku: "PRIV-872", delivery_options: ["HOME", "MEET"] },
+      { sku: "LOTE-B", name: "Clase", price_cents: 5000, kind: "SERVICE", delivery_options: ["MEET"] },
+    ];
+    const invalid = await u.call("POST", base + "/products/batch", { products: [products[0], { ...products[1], seller_sku: "a".repeat(65) }] });
+    expect(invalid.status).toBeGreaterThanOrEqual(400);
+    const saved = await u.call("POST", base + "/products/batch", { products });
+    expect(saved.status).toBe(201);
+    expect(JSON.stringify(saved.json)).not.toContain("PRIV-872");
+    const visible = (await u.call("GET", base)).json.products;
+    expect(visible[0]).toMatchObject({ description: "Con nueces", delivery_options: ["HOME", "MEET"] });
+    expect(visible[1].delivery_options).toEqual(["MEET"]);
+    expect(JSON.stringify(visible)).not.toContain("PRIV-872");
+    expect((await u.call("POST", base + "/products", { products: visible })).status).toBe(201);
+    const privatePath = base + "?seller_skus=1";
+    expect((await u.call("GET", privatePath)).json.seller_skus).toEqual({ "LOTE-A": "PRIV-872" });
+    expect((await other.call("GET", privatePath)).status).toBe(404);
+    expect((await h.anon.call("GET", privatePath)).status).toBe(401);
+
+    // Fixture de versión para ejercer la lectura pública también sin sandbox Linux.
+    const version = "ver_" + crypto.randomUUID().replaceAll("-", "").slice(0, 26);
+    h.db.query("INSERT INTO site_versions (id, site_id, n, spec, products, build_sha256, build_ms, created_by, created_at) VALUES (?,?,1,?,?,?,0,?,?)")
+      .run(version, site.json.id, canonical({ name: "Pan Sol" }), canonical(visible), sha256Hex("test"), u.id, new Date().toISOString());
+    h.db.query("UPDATE sites SET status = 'PUBLISHED', published_version_id = ? WHERE id = ?").run(version, site.json.id);
+    const store = await h.anon.call("GET", "/v1/public/stores/" + slug);
+    expect(store.status).toBe(200);
+    expect(store.json.products[0].description).toBe("Con nueces");
+    expect(JSON.stringify(store.json)).not.toContain("PRIV-872");
+  } finally { h.db.close(); }
+});

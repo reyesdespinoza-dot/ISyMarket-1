@@ -264,9 +264,31 @@ function downloadTemplate(h) {
   }
 }
 
-function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, fill, uploadPhoto, confirmDialog, fmtMoney, aiConfigured, toast, fixedKind, editPhoto }) {
+const deliveryChoices = [
+  ["HOME", "A domicilio", "M3 10 12 3l9 7v11h-6v-7H9v7H3Z"],
+  ["MEET", "En persona", "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z"],
+];
+
+function batchDelivery(h, row) {
+  return h("fieldset", { class: "batch-delivery" }, h("legend", {}, "Preferencias de entrega"),
+    ...deliveryChoices.map(([value, label, path]) => {
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      icon.setAttribute("viewBox", "0 0 24 24");
+      icon.setAttribute("aria-hidden", "true");
+      const line = document.createElementNS(icon.namespaceURI, "path");
+      line.setAttribute("d", path);
+      icon.append(line);
+      return h("button", { type: "button", "aria-pressed": String(row.delivery.has(value)), onclick: e => {
+        if (row.delivery.has(value)) row.delivery.delete(value);
+        else row.delivery.add(value);
+        e.currentTarget.setAttribute("aria-pressed", String(row.delivery.has(value)));
+      } }, icon, label);
+    }));
+}
+
+function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reload, api, h, fill, uploadPhoto, confirmDialog, fmtMoney, aiConfigured, toast, fixedKind, editPhoto }) {
   const freshRow = () => ({ sku: `LOTE-${crypto.randomUUID().slice(0, 18).toUpperCase()}`, name: "", price: "",
-    category: "", stock: "", description: "", kind: fixedKind ?? "PRODUCT", files: [] });
+    category: "", stock: "", description: "", sellerSku: "", delivery: new Set(), kind: fixedKind ?? "PRODUCT", files: [] });
   const rows = [freshRow()];
   let expanded = rows[0];
   const group = `lote-${siteId}-${crypto.randomUUID()}`;
@@ -317,7 +339,9 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
       const category = h("label", { class: "batch-label" }, fixedKind ? "🔒 Categoría" : "Categoría", categoryInput);
       const stock = fixedKind === "PRODUCT" ? field(row, "stock", "🔒 Stock disponible", "input",
         { inputmode: "numeric", type: "number", min: 0, step: 1, required: true })[0] : null;
-      const [description] = field(row, "description", "Descripción", "textarea", { maxlength: 240, rows: 2 });
+      const [description] = field(row, "description", "Descripción", "textarea", { maxlength: 240, rows: 2, placeholder: "¿Qué incluye?" });
+      const sellerSku = privateSku ? field(row, "sellerSku", "SKU (opcional) · Solo tú", "input",
+        { maxlength: 64, placeholder: "Ej. CAM-042", autocomplete: "off", spellcheck: "false" })[0] : null;
       const kind = h("select", { onchange: (ev) => { row.kind = ev.target.value; } },
         h("option", { value: "PRODUCT", selected: row.kind === "PRODUCT" }, "Producto"),
         h("option", { value: "SERVICE", selected: row.kind === "SERVICE" }, "Servicio"));
@@ -398,7 +422,7 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
         categoryInput.value = row.category;
       });
       const item = h("fieldset", { class: "batch-item", "aria-label": `Publicación ${i + 1}` },
-        name, fixedKind ? null : h("label", { class: "batch-label" }, "Tipo", kind), price, category, stock, description,
+        name, fixedKind ? null : h("label", { class: "batch-label" }, "Tipo", kind), price, category, stock, sellerSku, description, batchDelivery(h, row),
         h("label", { class: "batch-label" }, count, picker), photoList, help, advice,
         rows.length > 1 ? h("button", { type: "button", class: "ghost", onclick: () => {
           rows.splice(i, 1);
@@ -442,7 +466,7 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
         }
         const accepted = await confirmDialog({
           title: "Guardar publicaciones",
-          body: h("span", { class: "batch-review" }, ...rows.map(row => h("span", {}, `${row.name} · ${fmtMoney(priceCents(row.price))} · ${row.files.length} fotos`))),
+          body: h("span", { class: "batch-review" }, ...rows.map(row => h("span", {}, `${row.name} · ${fmtMoney(priceCents(row.price))} · ${row.files.length} fotos` + deliveryChoices.filter(([key]) => row.delivery.has(key)).map(([, label]) => " · " + label).join("")))),
           confirm: "Guardar en el catálogo",
         });
         if (!accepted) return;
@@ -458,6 +482,8 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
           }
           products.push({ sku: row.sku, name: row.name.trim(), price_cents: priceCents(row.price), kind: row.kind, shippable: row.kind !== "SERVICE",
             ...(fixedKind === "PRODUCT" ? { stock_qty: Number(row.stock), condition: "NEW" } : {}),
+            ...(row.sellerSku.trim() ? { seller_sku: row.sellerSku.trim() } : {}),
+            delivery_options: [...row.delivery],
             description: row.description.trim(), category: row.category.trim(), image_url: images[0] ?? "", image_urls: images });
         }
         attempt = { products, key: `lote-${crypto.randomUUID()}` };

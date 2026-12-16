@@ -368,6 +368,7 @@ function getCatalogImportWidget(fixedKind = null) {
           const synced = await syncToServer({ createIfMissing: false });
           if (synced !== siteId || !state.account?.token) throw new Error("No pude guardar los cambios previos de esta tienda.");
         },
+        privateSku: state.config.seller_skus,
         uploadPhoto: (fixedKind || state.config.catalog_batch) ? async (file) => {
           const data = new FormData();
           data.append("file", file);
@@ -2692,6 +2693,12 @@ function wizardCatalogButtons() {
     button("Agregar Servicios", "SERVICE", true, openBatch("SERVICE"), "add-services-batch-btn"));
 }
 
+function deliverySummary(p) {
+  const labels = (p.delivery_options || []).map(value => value === "HOME" ? "A domicilio" : "En persona");
+  if (labels.length) return labels.join(" o ");
+  return p.shippable === false && normalizeOfferKind(p.kind) === "product" ? "Solo en tienda" : null;
+}
+
 function renderStep3() {
   const products = state.draft.products || [];
   const editing = state.editingProductIdx !== null;
@@ -2717,8 +2724,9 @@ function renderStep3() {
             const metaParts = [
               formatMxn(p.price_cents),
               p.category || "General",
+              sellerSkus.has(p.sku) ? `SKU · ${sellerSkus.get(p.sku)}` : null,
               isPaused ? "Agotado" : "Disponible",
-              p.shippable === false ? "Solo en tienda" : null,
+              deliverySummary(p),
             ].filter(Boolean);
             const rowPhotoInput = h("input", {
               type: "file",
@@ -2866,10 +2874,11 @@ function renderEditProducts() {
             const metaParts = [
               formatMxn(p.price_cents),
               p.category || "General",
+              sellerSkus.has(p.sku) ? `SKU · ${sellerSkus.get(p.sku)}` : null,
               kind === "service" ? "Servicio" : conditionLabel(p.condition),
               kind === "service" ? null : (Number.isInteger(p.stock_qty) ? `${p.stock_qty} en stock` : "Sin límite de stock"),
               isPaused ? "Agotado" : "Disponible",
-              p.shippable === false && kind === "product" ? "Solo en tienda" : null,
+              deliverySummary(p),
             ].filter(Boolean);
             return h("div", { class: "product-row" + (isPaused ? " paused" : "") },
               p.image_url
@@ -3562,10 +3571,12 @@ function renderAll() {
   schedulePreview();
 }
 
+let sellerSkus = new Map();
 async function hydrateExistingSite(siteId) {
   if (!siteId || !state.account?.token) return;
   try {
-    const s = await api("GET", `/v1/sites/${siteId}`);
+    const s = await api("GET", `/v1/sites/${siteId}?seller_skus=1`);
+    sellerSkus = new Map(Object.entries(s.seller_skus || {}));
     if (!s?.id) return;
     state.siteId = s.id;
     state.slug = s.slug;

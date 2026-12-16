@@ -3652,6 +3652,7 @@ function catalogTab(ctx, vit) {
       dirtyCount: () => rows.filter(changed).length,
       reload: () => route("site", id, { tab: "catalog" }),
       api, h, fill, icon, toast, run, confirmDialog, fmtMoney,
+      privateSku: CONFIG.seller_skus,
       uploadPhoto: CONFIG.catalog_batch ? (file) => uploadProductPhoto(id, file, file.name) : null,
       aiConfigured: () => Boolean(CONFIG.ai_editor?.configured),
     }),

@@ -353,7 +353,7 @@ export function buildAppFiles(slug: string, spec: SiteSpec, products: ProductRow
           const variantHint = p.variants?.length
             ? " · " + p.variants.map((v) => `${v.label}: ${v.options.join(" / ")}`).join(" · ")
             : "";
-          const shipHint = p.shippable === false ? " · Solo en tienda" : "";
+          const shipHint = p.shippable === false && !(p.kind === "SERVICE" && p.delivery_options?.length) ? " · Solo en tienda" : "";
           const kindHint = p.kind === "SERVICE" ? " · Servicio" : p.condition === "USED" ? " · Usado" : "";
           // Entrega acordable (HOME|MEET) y subcategoría: informativas, mismo estilo de hint
           // que los demás. Filas legacy sin estos campos salen exactamente igual que antes.

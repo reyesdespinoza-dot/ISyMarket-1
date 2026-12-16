@@ -483,6 +483,14 @@ CREATE TABLE IF NOT EXISTS site_products (
   updated_at  TEXT NOT NULL,
   UNIQUE (site_id, sku)
 );
+-- Private inventory references never enter product snapshots or public orders.
+CREATE TABLE IF NOT EXISTS seller_product_refs (
+  site_id TEXT NOT NULL,
+  sku TEXT NOT NULL,
+  seller_sku TEXT NOT NULL CHECK(length(seller_sku) BETWEEN 1 AND 64),
+  PRIMARY KEY(site_id, sku),
+  FOREIGN KEY(site_id, sku) REFERENCES site_products(site_id, sku)
+);
 CREATE TABLE IF NOT EXISTS site_media (
   id          TEXT PRIMARY KEY,
   site_id     TEXT NOT NULL REFERENCES sites(id),

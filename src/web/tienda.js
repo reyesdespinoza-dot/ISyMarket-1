@@ -439,7 +439,7 @@ async function store(slug) {
           photos.length > 1 ? h("span", { class: "prod-photo-count", "aria-hidden": "true" }, String(photos.length)) : null)
       : h("div", { class: "ph", "aria-hidden": "true" }, p.name.slice(0, 1));
     const meta = [h("b", {}, p.name), p.description || p.category ? h("small", {}, p.description || p.category) : null, h("span", {}, mxn(p.price_cents))];
-    if (p.shippable === false) meta.push(h("span", { class: "badge-pickup" }, "Solo en tienda"));
+    if (p.shippable === false && !(p.kind === "SERVICE" && p.delivery_options?.length)) meta.push(h("span", { class: "badge-pickup" }, "Solo en tienda"));
     // Subcategoría informativa (máx. 40) y formas de entrega acordables (HOME | MEET),
     // ambas defensivas si el catálogo viene de datos viejos: nunca afectan carrito ni cobro.
     const subcat = typeof p.subcategory === "string" ? p.subcategory.trim().slice(0, 40) : "";
