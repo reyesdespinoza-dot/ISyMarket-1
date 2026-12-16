@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { applyOps, compileDocumentToHtml, migrateSpecToDocument } from "../src/commerce/document";
 import { validateSpec, type SiteSpec } from "../src/commerce/sitegen";
 import { renderLocalPreviewHtml } from "../src/web/facil_logic.js";
-import { paperPrint } from "../src/web/escaparate.js";
+import { MARKET_COVER_ART, marketCoverUrl, paperPrint, styleStorefrontPrint } from "../src/web/escaparate.js";
 
 const products = [{ sku: "A", name: "Especial", category: "", description: "", price_cents: 2400, image_url: "" }];
 for (const theme of ["clean-commerce", "editorial-luxury", "technical-dark"] as const) {
@@ -46,4 +46,15 @@ test("Cambiar el dibujo no cambia la plantilla y quitar una foto recupera la por
 test("La API acepta únicamente ilustraciones del catálogo local", () => {
   expect(() => validateSpec({ name:"Local", cover_art:"otra" })).toThrow("cover_art");
   expect(validateSpec({ name:"Local", cover_art:"" }).cover_art).toBeUndefined();
+});
+
+test("Las cinco tarjetas usan la misma portada que la vista previa", () => {
+  const covers = Object.keys(MARKET_COVER_ART).map(cover_art => {
+    const cover = marketCoverUrl(cover_art);
+    expect(cover).toStartWith("data:image/svg+xml;charset=utf-8,");
+    expect(renderLocalPreviewHtml({ name: "La esquina", cover_art })).toContain('src="' + cover + '"');
+    return cover;
+  });
+  expect(new Set(covers).size).toBe(5);
+  expect(decodeURIComponent(covers[0]!.split(",")[1]!)).toBe(styleStorefrontPrint("clean-commerce"));
 });

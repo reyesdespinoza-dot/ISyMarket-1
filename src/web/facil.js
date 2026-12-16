@@ -15,7 +15,6 @@ import {
   BUTTON_SIZE_OPTIONS,
   COLOR_PALETTES,
   STYLE_OPTIONS,
-  applyProposedActionsToDraft,
   buildWhatsAppShareUrl,
   cleanWhatsAppDigits,
   splitWhatsAppNumber,
@@ -125,10 +124,6 @@ const state = {
   newOfferKind: "product",
   presetTouched: false,
   styleTouched: false,
-  converseInput: "",
-  converseBusy: false,
-  converseError: "",
-  converseResult: null, // { reply, engine, actions, insights, blocked_reason }
   payoutSummary: null, // { configured, clabe_last4, pey_bank_account_id, holder_name, codi_status }
   payoutInput: { clabe: "", peyAccountId: "", holderName: "" },
   fixturePayoutPrefilled: false,
@@ -322,7 +317,7 @@ function importConfirmDialog({ title, body, confirm: confirmLabel, danger = fals
 
 /** API del bloque con flush previo del autoguardado (ver comentario de sección). */
 async function importApi(method, path, body, idempotencyKey) {
-  if (!path.endsWith("/products/batch") && path !== "/v1/assistant/converse") {
+  if (!path.endsWith("/products/batch")) {
     const synced = await syncToServer({ createIfMissing: Boolean(state.account?.token || state.config.dev_signup) });
     if (!synced) throw new Error("No pude guardar los cambios previos del catálogo.");
   }
@@ -2245,7 +2240,7 @@ function renderStep2() {
       h("div", { class: "art-grid market-art-grid", role: "group", "aria-label": "Tipo de ilustración" },
         ...Object.entries(MARKET_COVER_ART).map(([key, label]) =>
           h("button", {
-            type: "button", disabled: !state.config.market_cover_art, "aria-pressed": String((d.cover_art || "") === key),
+            type: "button", "aria-pressed": String((d.cover_art || "") === key),
             onclick: () => {
               pushUndoSnapshot();
               state.draft.cover_art = key;
@@ -2264,7 +2259,7 @@ function renderStep2() {
           renderAll();
         },
       }, "Usar ilustración del estilo") : null,
-      !state.config.market_cover_art ? h("span", { class: "field-help" }, "Estas portadas estarán disponibles al actualizar el servidor.")
+      !state.config.market_cover_art ? h("span", { class: "field-help" }, "Puedes probar estas portadas aquí. Para publicarlas, actualiza el servidor.")
         : d.cover_url ? h("span", { class: "field-help" }, "Tu foto de portada está visible. Si la quitas, se verá la ilustración elegida.") : null,
     ),
     renderWizardPhotos(),
@@ -3663,181 +3658,9 @@ function renderGuideOverlay() {
   applyGuideSpotlight();
 }
 
-async function submitConverseMessage(rawText) {
-  const msg = String(rawText ?? state.converseInput ?? "").trim();
-  if (msg.length < 2) {
-    state.converseError = "Escribe qué cambio quieres hacer o pregúntame algo de tu negocio.";
-    renderConverseBox();
-    return;
-  }
-  state.converseInput = msg;
-  state.converseBusy = true;
-  state.converseError = "";
-  renderConverseBox();
-
-  try {
-    const res = await api("POST", "/v1/assistant/converse", {
-      message: msg,
-      site_id: state.siteId || undefined,
-      draft: {
-        name: state.draft.name,
-        tagline: state.draft.tagline,
-        theme: state.draft.theme,
-        accent: state.draft.accent,
-        buttonSize: state.draft.buttonSize || "md",
-        promoBanner: state.draft.promoBanner || "",
-        hours: state.draft.contact?.hours || "",
-        products: (state.draft.products || []).map((p) => ({
-          name: p.name,
-          price_cents: p.price_cents,
-          category: p.category,
-          active: p.active !== false,
-        })),
-      },
-    });
-    state.converseResult = res;
-    state.converseInput = "";
-  } catch (err) {
-    state.converseError = err.message || "No se pudo procesar tu solicitud.";
-  } finally {
-    state.converseBusy = false;
-    renderConverseBox();
-  }
-}
-
-function applyConverseProposal() {
-  const actions = state.converseResult?.actions;
-  if (!Array.isArray(actions) || !actions.length) return;
-  pushUndoSnapshot();
-  const { nextDraft, applied } = applyProposedActionsToDraft(state.draft, actions);
-  state.draft = nextDraft;
-  if (actions.some((a) => a.type === "set_accent" || a.type === "set_theme" || a.type === "set_button_size")) {
-    state.styleTouched = true;
-  }
-  state.converseResult = null;
-  scheduleServerSync();
-  renderAll();
-  toast(applied.length ? `Cambio aplicado: ${applied[0]}` : "Cambios aplicados");
-}
-
-function renderConverseBox() {
-  const host = $("#converse-host");
-  if (!host) return;
-  if (state.editMode) {
-    host.replaceChildren();
-    return;
-  }
-  const listeningChat = state.listeningField === "converse";
-  const aiLabel = state.config?.ai_editor?.configured
-    ? "Asistente conversacional con IA"
-    : "Edita escribiendo o hablando";
-
-  const form = h("form", {
-    class: "converse-form",
-    onsubmit: (e) => {
-      e.preventDefault();
-      submitConverseMessage(state.converseInput);
-    },
-  },
-    h("input", {
-      id: "converse-input",
-      class: "input",
-      "aria-label": "Describe un cambio para tu página o pregunta por tu negocio",
-      placeholder: "Ej. cambia el color",
-      value: state.converseInput,
-      disabled: state.converseBusy,
-      oninput: (e) => { state.converseInput = e.target.value; },
-    }),
-    h("button", {
-      type: "button",
-      class: "mic-btn" + (listeningChat ? " listening" : ""),
-      "aria-label": "Dictar cambio con voz",
-      disabled: state.converseBusy,
-      onclick: () => startVoiceInput("converse", (txt) => {
-        state.converseInput = txt;
-        submitConverseMessage(txt);
-      }),
-    }, listeningChat ? "Escuchando…" : "Dictar"),
-    h("button", {
-      type: "submit",
-      class: "btn-primary btn-sm",
-      id: "converse-send-btn",
-      disabled: state.converseBusy,
-    }, state.converseBusy ? "Pensando…" : "Pedir"),
-  );
-
-  const suggestions = [
-    "Cambia el tema a azul",
-    "Haz los botones más grandes",
-    "Prepara promoción de fin de semana",
-    "¿Cuánto vendí hoy?",
-  ];
-
-  const res = state.converseResult;
-  const replyBlock = res
-    ? h("div", { class: "converse-reply", id: "converse-reply-box" },
-        res.blocked_reason
-          ? h("div", { class: "converse-blocked", role: "alert" }, res.reply)
-          : h("p", {}, res.reply),
-        Array.isArray(res.actions) && res.actions.length
-          ? h("div", { style: "display:flex;flex-direction:column;gap:8px" },
-              h("ul", { class: "proposal-list" },
-                ...res.actions.map((a) => h("li", {}, a.summary || a.type)),
-              ),
-              h("div", { class: "upload-actions" },
-                h("button", {
-                  type: "button",
-                  class: "btn-primary btn-sm",
-                  id: "apply-converse-btn",
-                  onclick: applyConverseProposal,
-                }, "Aplicar cambio"),
-                h("button", {
-                  type: "button",
-                  class: "btn-secondary btn-sm",
-                  onclick: () => { state.converseResult = null; renderConverseBox(); },
-                }, "Descartar"),
-              ),
-            )
-          : null,
-        Array.isArray(res.insights) && res.insights.length
-          ? h("div", { style: "display:flex;flex-direction:column;gap:8px" },
-              ...res.insights.map((ins) =>
-                h("div", { class: "insight-card" },
-                  h("strong", {}, ins.title),
-                  ...(ins.lines || []).map((line) => h("span", {}, line)),
-                ),
-              ),
-            )
-          : null,
-      )
-    : null;
-
-  const box = h("section", { class: "converse-card", "aria-label": "Asistente de edición por conversación" },
-    h("div", { class: "converse-head" },
-      h("span", { class: "converse-sub" }, aiLabel),
-    ),
-    form,
-    h("div", { class: "converse-suggestions" },
-      ...suggestions.map((s) =>
-        h("button", {
-          type: "button",
-          class: "suggest-btn",
-          disabled: state.converseBusy,
-          onclick: () => submitConverseMessage(s),
-        }, s),
-      ),
-    ),
-    state.converseError ? h("div", { class: "input-error", role: "alert" }, state.converseError) : null,
-    replyBlock,
-  );
-
-  host.replaceChildren(box);
-}
-
 function renderAll() {
   renderChrome();
   renderGuideOverlay();
-  renderConverseBox();
   renderStep();
   applyGuideSpotlight();
   schedulePreview();

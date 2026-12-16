@@ -991,94 +991,7 @@ h1[tabindex="-1"]:focus:not(:focus-visible), h1[tabindex="-1"]:focus { outline: 
   border-radius: var(--r-md);
 }
 
-/* ---------- Conversación ---------- */
-.converse-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--fc-r-card);
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.converse-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 10px;
-  flex-wrap: wrap;
-}
-.converse-head strong { font-size: 15px; color: var(--ink); }
-.converse-sub { font-size: 12.5px; color: var(--mute); }
-.converse-form {
-  display: flex;
-  gap: 8px;
-  align-items: stretch;
-  min-width: 0;
-}
-.converse-form .input { min-width: 0; flex: 1; min-height: 44px; font-size: 14px; padding: 8px 12px; }
-.converse-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.suggest-btn {
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  padding: 6px 10px;
-  font-size: 12.5px;
-  color: var(--ink-2);
-  white-space: nowrap;
-  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-.suggest-btn:hover:not(:disabled) { border-color: var(--acc); background: var(--tint-mint); color: var(--ink); }
-.suggest-btn:disabled { opacity: .55; cursor: not-allowed; }
-.converse-reply {
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 14px;
-}
-.converse-reply p { margin: 0; color: var(--ink); }
-.proposal-list {
-  list-style: disc;
-  margin: 0;
-  padding: 10px 12px 10px 30px;
-  background: var(--tint-mint);
-  border: 1px solid color-mix(in srgb, var(--acc) 28%, var(--line));
-  border-radius: var(--r-md);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13.5px;
-  color: var(--ink);
-}
-.insight-card {
-  padding: 10px 12px;
-  border-radius: var(--r-md);
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13.5px;
-  font-variant-numeric: tabular-nums;
-}
-.insight-card strong { font-size: 13.5px; color: var(--ink); }
-.converse-blocked {
-  padding: 10px 12px;
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
-  color: var(--danger);
-  font-size: 13.5px;
-}
-
-/* keep empty hosts out of the flex rhythm */
-#guide-overlay-host:empty, #converse-host:empty { display: none; }
+#guide-overlay-host:empty { display: none; }
 
 /* ---------- Open Food Facts helper ---------- */
 .off-box { padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--r-md); background: var(--sunken); }
@@ -1386,9 +1299,6 @@ body.edit-mode .progress-track { display: none; }
 
   .preset-grid, .style-grid, .color-grid, .upload-row, .form-two { grid-template-columns: 1fr; }
 
-  .converse-form { flex-wrap: wrap; }
-  .converse-form .input { flex: 1 1 180px; }
-  .converse-head { flex-wrap: wrap; }
 
   .mobile-only { display: inline-flex; }
 
