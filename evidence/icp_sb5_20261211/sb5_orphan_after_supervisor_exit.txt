@@ -1,0 +1,15 @@
+# orphan left by auditor mutation 'personality: unknown accepted' (bun pid 668507 already exited)
+2026-12-11T14:50:17-06:00
+    PID    PPID     ELAPSED COMMAND
+ 668517    1953       00:10 qemu-system-x86
+MemoryCurrent=198094848
+TasksCurrent=4
+ActiveState=active
+stopped rc and dir removed
+# leftover dir from auditor mutation 'cancel re-check removed' (pid 668196); no scope alive
+total 4
+drwx------ 2 <user> <user> 80 dic 11 14:50 .
+drwx------ 4 <user> <user> 80 dic 11 14:50 ..
+-rw-rw-r-- 1 <user> <user>  0 dic 11 14:50 console.log
+-rw-rw-r-- 1 <user> <user> 86 dic 11 14:50 qemu.stderr
+qemu-system-x86_64: terminating on signal 15 from pid 1953 (/usr/lib/systemd/systemd)

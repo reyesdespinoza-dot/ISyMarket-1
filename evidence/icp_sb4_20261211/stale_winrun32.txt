@@ -1,0 +1,8 @@
+# stale WINS/bin/winrun32 (untracked, mtime 2026-11-08) sha256=955804a48d334b0ef6d199b16b24494f6a77417ffe3b21e8f502b1ccf91cf9dc
+# probe sha256=9282791b8079362a6fafff4decd51745bd7b080dd78fc8791e9c002ae30c93dd
+{"probe":"apiprobe/v0","os":"win32","bits":32,"checks":{"getprocaddress_unknown_is_null":{"ok":false},"version":{"ok":true,"major":6,"minor":1,"build":7601,"platform":2,"getversion_raw":37684737},"sysinfo":{"ok":true,"page_size":4096,"cpus":4,"total_phys_mib":8192},"memory":{"ok":true,"virtual_bytes":16777216,"page_touch_sum":522240,"heap_ok":1},"tempfile":{"ok":false,"temp_dir":"?fallback .\\?","written":0,"size":16896,"gone_last_error":0,"note":"missing:GetTempPathA","why":"roundtrip_mismatch"},"threads":{"ok":false,"workers":4,"exit_codes_ok":0,"distinct_tids":0,"sum":0,"why":"result_mismatch"}},"missing_exports":1}
+# rc=0
+# stderr lines mentioning UNHANDLED/CreateThread:
+  -> UNHANDLED GetProcAddress: "IsySb4NoSuchExport_q7" (fallback to unhandledApiStub)
+  -> UNHANDLED GetProcAddress: "GetTempPathA" (fallback to unhandledApiStub)
+[WINS:Kernel32] GetProcAddress(0x7c800000, "CreateThread") -> 0x0008d550

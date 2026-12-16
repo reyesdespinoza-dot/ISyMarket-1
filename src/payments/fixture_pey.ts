@@ -77,7 +77,8 @@ export class FixturePeyClient implements PeyClient {
     if (!l) return null;
     const txs = [...this.txs.values()].filter((t) => t.link === id && t.status === "PAID");
     return {
-      id, amount: centsToMxn(l.amountCents), status: l.status, remainingAmount: l.status === "PAID" ? 0 : centsToMxn(l.amountCents),
+      id, clientReferenceId: l.clientReferenceId, isMultiplePayments: false,
+      amount: centsToMxn(l.amountCents), status: l.status, remainingAmount: l.status === "PAID" ? 0 : centsToMxn(l.amountCents),
       transactions: txs.map((t) => ({ transactionId: t.id, paymentMethod: t.paymentMethod, amount: t.amount, amountBreakdown: t.amountBreakdown })),
     };
   }

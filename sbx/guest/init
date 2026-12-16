@@ -1,0 +1,37 @@
+#!/bin/busybox sh
+# ICP guest agent (PID 1). Typed operation only: GEN. No shell is exposed on any channel.
+# SB3: with icp.dev=broker (set by the supervisor) GEN is served through the host's logical inference device:
+# the agent sends ONE typed INFER line and relays the broker's answer. It cannot pick a model, flag or path.
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+arg() { sed -n "s/.*$1=\([A-Za-z0-9._:-]*\).*/\1/p" /proc/cmdline; }
+JOB=$(arg icp.job); MODEL=$(arg icp.model); DEV=$(arg icp.dev)
+NETS=$(ls /sys/class/net | tr '\n' ',')
+BLK=$(ls /sys/block | tr '\n' ',')
+CH=/dev/hvc0
+i=0; while [ ! -c $CH ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+exec 3<>$CH
+stty raw -echo -onlcr <&3 2>/dev/null || stty -F $CH raw -echo -onlcr
+echo "ICP1 READY $JOB net=${NETS:-none} blk=${BLK:-none} kernel=$(uname -r)" >&3
+while read -r magic op job maxout b64 <&3; do
+  if [ "$magic" != ICP1 ] || [ "$op" != GEN ] || [ "$job" != "$JOB" ]; then
+    echo "ICP1 ERR $JOB bad_request" >&3; continue
+  fi
+  case "$maxout" in ''|*[!0-9]*) echo "ICP1 ERR $JOB bad_request" >&3; continue;; esac
+  if [ "$DEV" = broker ]; then
+    echo "ICP1 INFER $JOB $maxout $b64" >&3
+    read -r m2 op2 job2 rest <&3
+    if [ "$m2 $op2 $job2" = "ICP1 INFERRED $JOB" ]; then echo "ICP1 OK $JOB 0 0 $rest" >&3
+    else echo "ICP1 ERR $JOB device_${rest:-error}" >&3; fi
+    continue
+  fi
+  input=$(echo "$b64" | base64 -d 2>/dev/null) || { echo "ICP1 ERR $JOB bad_request" >&3; continue; }
+  ntok=$(printf '%s' "$input" | wc -w)
+  h=$(printf '%s' "$input" | sha256sum | cut -c1-16)
+  n=$maxout; [ "$n" -gt 4 ] && n=4
+  out="fake:$MODEL:$h"; k=0; while [ $k -lt $n ]; do out="$out t$k"; k=$((k+1)); done
+  echo "ICP1 OK $JOB $ntok $n $(printf '%s' "$out" | base64 -w0)" >&3
+done
+poweroff -f

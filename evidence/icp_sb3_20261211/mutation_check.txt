@@ -1,0 +1,9 @@
+DETECTED cache key without tenant: 2 failing test(s) e.g. SB3 broker: tenant-scoped prefix/KV cache > A warms a prefix; B with the SAME prefix gets no hit; A doe
+DETECTED replay ignores request digest: 1 failing test(s) e.g. SB3 broker: retry, replay, crash, cancel, timeout > identical retry => same answer, replayed, NOT recom
+DETECTED guest may add keys (e.g. model): 2 failing test(s) e.g. SB3 broker: malformed input > model chosen by guest [0.16ms]
+DETECTED release does not abort in-flight: 1 failing test(s) e.g. SB3 broker: retry, replay, crash, cancel, timeout > release (supervisor cancel) aborts the running call
+DETECTED crash keeps epoch: 1 failing test(s) e.g. SB3 broker: retry, replay, crash, cancel, timeout > broker crash mid-call: broker_unavailable, runtime 
+DETECTED no concurrency cap: 2 failing test(s) e.g. SB3 broker: retry, replay, crash, cancel, timeout > release (supervisor cancel) aborts the running call
+DETECTED lease model check skipped: 1 failing test(s) e.g. SB3 broker: lease and model > model not allowlisted by digest => no lease (same id, other digest too) [
+DETECTED busy spends the lease: 1 failing test(s) e.g. SB3 broker: bounded load > 30 tenants-jobs, concurrency 2, queue 4: never >2 in flight, excess gets bus
+8/8 mutations detected

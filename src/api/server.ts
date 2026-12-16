@@ -49,8 +49,12 @@ import { connectSiteLinq, disconnectSiteLinq, flushLinqOutbox, getSiteLinq, hand
 
 import { decideGiro, getSiteGiroRequest, listGiroRequests, lookupGiroDecision, requestGiroReview } from "../market/giro_queue";
 import { codiaSynthesize, MAX_TTS_CHARS, TTS_OFF, ttsAllow, type CodiaTtsConfig } from "./codia_tts";
+import { icpGenerate } from "../icp/api_route";
+import type { InferenceBroker } from "../icp/broker";
 
 export interface AppOptions {
+  /** ICP inference broker (SB7). Unset => /v1/icp/generate answers 404 (route off). */
+  icpBroker?: InferenceBroker | null;
   /** Allow self-service sign-up with a bare handle. Development and demo only. */
   devSignup: boolean;
   webDir?: string;
@@ -175,6 +179,10 @@ r("GET", "/v1/providers/:id/payout-account", ({ db, principal, params }) => getP
 r("POST", "/v1/providers/:id/payout-account", ({ db, pay, principal, params, body }) => upsertProviderPayoutAccount(db, pay, principal(), params[0]!, body), true, true);
 r("POST", "/v1/providers/:id/payout-account/refresh", ({ db, pay, principal, params }) => refreshProviderPayoutAccount(db, pay, principal(), params[0]!));
 r("POST", "/v1/services", ({ db, principal, body }) => createService(db, principal(), body), true, true);
+r("POST", "/v1/icp/generate", ({ principal, body, opts }) => {
+  if (!opts.icpBroker) throw new MarketError(404, "not_found", "not found");
+  return icpGenerate(opts.icpBroker, principal().userId, body);
+});
 r("GET", "/v1/services", ({ db, url }) => listServices(db, { kind: url.searchParams.get("kind"), q: url.searchParams.get("q"), provider_id: url.searchParams.get("provider_id") }), false);
 
 r("POST", "/v1/tasks", ({ db, principal, body }) => publishTask(db, principal(), body), true, true);
@@ -198,7 +206,7 @@ r("GET", "/v1/contracts/:id/payments", ({ db, principal, params }) => listContra
 r("GET", "/v1/payments/:id", ({ db, principal, params }) => getPayment(db, principal(), params[0]!));
 r("POST", "/v1/payments/:id/refresh", ({ db, pay, principal, params }) => refreshPayment(db, pay, principal(), params[0]!));
 r("GET", "/v1/payments/:id/receipt", ({ db, principal, params }) => paymentReceipt(db, principal(), params[0]!));
-r("GET", "/v1/config", ({ pay, opts, req }) => ({ ...(opts.linq ? { linq_mode: opts.linq.mode } : {}), codia_local: localOptions(req, opts.workbench), codia_workspace: opts.workbench?.codia ? true : undefined, dev_signup: opts.devSignup, catalog_batch: true, market_cover_art: true, style_cover_art: true, studio_available: !!opts.workbench?.backends.some(b => !b.operatorOnly), payments_mode: pay.mode, payments_real: pay.mode === "live", assistant: opts.siteModel ? { model: opts.siteModel.name, fixture: opts.siteModel.fixture } : null, ai_editor: opts.converseAdapter ? { configured: true, provider: opts.converseAdapter.id, model: opts.converseAdapter.model } : { configured: false, provider: "local-parser", model: "deterministic-es-en" }, hosting: { name: (opts.hosting ?? LOCAL_HOSTING).name, mock: (opts.hosting ?? LOCAL_HOSTING).mock }, demo_store: opts.demoStoreSlug ?? null, video_url: opts.videoUrl ?? null, video_embed: !!opts.videoEmbed }), false);
+r("GET", "/v1/config", ({ pay, opts, req }) => ({ ...(opts.linq ? { linq_mode: opts.linq.mode } : {}), codia_local: localOptions(req, opts.workbench), codia_workspace: opts.workbench?.codia ? true : undefined, dev_signup: opts.devSignup, catalog_batch: true, market_cover_art: true, style_cover_art: true, studio_available: !!opts.workbench?.backends.some(b => !b.operatorOnly), payments_mode: pay.mode, payments_real: pay.mode === "live", ...(pay.pauseNewLinks ? { new_links_paused: true } : {}), assistant: opts.siteModel ? { model: opts.siteModel.name, fixture: opts.siteModel.fixture } : null, ai_editor: opts.converseAdapter ? { configured: true, provider: opts.converseAdapter.id, model: opts.converseAdapter.model } : { configured: false, provider: "local-parser", model: "deterministic-es-en" }, hosting: { name: (opts.hosting ?? LOCAL_HOSTING).name, mock: (opts.hosting ?? LOCAL_HOSTING).mock }, demo_store: opts.demoStoreSlug ?? null, video_url: opts.videoUrl ?? null, video_embed: !!opts.videoEmbed }), false);
 r("POST", "/v1/assistant/converse", ({ db, req, principal, body, opts }) => {
   const p = req.headers.has("authorization") ? principal() : null;
   return handleConversationalEdit(db, p, body, opts.converseAdapter ?? null);
@@ -721,9 +729,8 @@ export function createApp(db: DB, opts: AppOptions) {
         // route is untouched and never matches this GET block.
         const vm = /^\/media\/(med_[0-9a-z]{26})\.(mp4|webm)$/.exec(url.pathname);
         const range = req.headers.get("range");
-        const photo = pm ? serveSiteMedia(db, pm[1]!, pm[2]!, range) : null;
-        if (photo) return photoResponse(req, photo, url.searchParams.get("w"));
-        const res = vm ? serveProductVideo(db, vm[1]!, vm[2]!, range) : null;
+        const res = pm ? serveSiteMedia(db, pm[1]!, pm[2]!, range) : vm ? serveProductVideo(db, vm[1]!, vm[2]!, range) : null;
+        if (pm && res && !range) return photoResponse(req, res, url.searchParams.get("w"));
         return res ?? new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
       }
       if (req.method === "POST" && /^\/v1\/sites\/([a-z]{3}_[0-9a-z]{26})\/media$/.test(url.pathname)) {

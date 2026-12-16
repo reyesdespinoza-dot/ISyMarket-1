@@ -16,7 +16,7 @@ import { harness } from "./helpers";
  *   · sólo late el indicador del atraso; la fila en sí nunca se anima (menta/amarillo/naranja quietos)
  *   · el latido se apaga con «movimiento reducido» activado
  *   · el plazo sobrevive una recarga (sale del servidor, no del estado local)
- * Deja evidencia reproducible en evidence/crono_panel/ (result.json) y la captura
+ * Deja evidencia reproducible en data/browser/crono_panel/ (result.json) y la captura
  * futurista (las cuatro filas a 390 px sobre el panel oscuro de la app) en
  * outputs/Cronometro-Mi-negocio-futurista.png, sin pisar las anteriores (…-v2.png y …png).
  * `bun test tests/crono_browser.test.ts`
@@ -31,7 +31,7 @@ const PAPER_LIGHT: [number, number, number] = [246, 242, 234]; // #f6f2ea
 const PAPER_DARK: [number, number, number] = [11, 18, 15]; // #0b120f
 // Captura futurista de las cuatro filas sobre el panel oscuro de la app (los archivos
 // anteriores, outputs/Cronometro-Mi-negocio.png y …-v2.png, no se tocan).
-const SHOT = process.env.CRONO_SHOT || "C:/Users/despi/Documents/Codex/2026-12-09/hola-usa-isymem-para-que-seas/outputs/Cronometro-Mi-negocio-futurista.png";
+const SHOT = process.env.CRONO_SHOT || "data/browser/crono.png";
 
 test("el cronómetro es una fila compacta y legible a 390 px en ambos temas; sólo late el punto del atraso (y se apaga con movimiento reducido)", async () => {
   const peyFixture = new FixturePeyClient();
@@ -212,7 +212,7 @@ test("el cronómetro es una fila compacta y legible a 390 px en ambos temas; só
       themes: { light: lightBars, dark: darkBars },
       reloadKeptDeadline: true, lateStopsWithReducedMotion: lateStill === "none", latePulsesByDefault: lateBack === "crono-latido",
     };
-    await Bun.write(`${import.meta.dir}/../evidence/crono_panel/result.json`, JSON.stringify(result, null, 2));
+    await Bun.write(`${import.meta.dir}/../data/browser/crono_panel/result.json`, JSON.stringify(result, null, 2));
 
     // Verificación por fila y por tema: tono esperado (title es «Pedido <id>»), encuadre
     // a 390 px sin desborde del documento ni de la fila, fondo traslúcido, fila compacta

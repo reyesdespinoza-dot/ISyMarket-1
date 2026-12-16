@@ -1,0 +1,11 @@
+$ bun run typecheck
+$ tsc --noEmit
+rc=0
+$ PEY_MODE=fixture bun test
+
+ 366 pass
+ 4 skip
+ 0 fail
+ 3150 expect() calls
+Ran 370 tests across 48 files. [30.38s]
+rc=0

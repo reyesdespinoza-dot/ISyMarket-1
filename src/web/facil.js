@@ -2148,12 +2148,8 @@ function holidayAlertCard(contact, { onChange } = {}) {
   );
 }
 
-function renderEditProfile() {
+function profilePhotoTools() {
   const d = state.draft;
-  const bind = (setter) => (e) => { setter(e.target.value); scheduleServerSync(); };
-  if (state.profileCrop) {
-    return h("div", { class: "step-container edit-panel" }, renderCropEditor());
-  }
   const removePhoto = (role) => () => {
     pushUndoSnapshot();
     if (role === "logo") d.logo_url = "";
@@ -2162,12 +2158,7 @@ function renderEditProfile() {
     scheduleServerSync();
     renderStep();
   };
-  return h("div", { class: "step-container edit-panel" },
-    // Sin rótulo repetido: la pestaña ya dice «Perfil»; el h1 queda para lectores de pantalla.
-    h("h1", { class: "sr-only", tabindex: "-1" }, "Perfil"),
-    renderProfileHeroComposition(),
-    renderPhotoInfoCard(),
-    h("div", { class: "edit-toolbar profile-photo-tools" },
+  return h("div", { class: "edit-toolbar profile-photo-tools" },
       d.cover_url ? h("button", { type: "button", class: "text-action", onclick: () => reframeExistingPhoto("cover") }, "Reencuadrar portada") : null,
       d.logo_url ? h("button", { type: "button", class: "text-action", onclick: () => reframeExistingPhoto("logo") }, "Reencuadrar foto") : null,
       d.cover_url ? h("button", { type: "button", class: "text-action", onclick: removePhoto("cover") }, "Quitar portada") : null,
@@ -2178,7 +2169,20 @@ function renderEditProfile() {
         "aria-expanded": state.photoGuideOpen ? "true" : "false",
         onclick: () => { state.photoGuideOpen = !state.photoGuideOpen; renderStep(); },
       }, state.photoGuideOpen ? "Ocultar guía" : "Guía para fotos"),
-    ),
+    );
+}
+function renderEditProfile() {
+  const d = state.draft;
+  const bind = (setter) => (e) => { setter(e.target.value); scheduleServerSync(); };
+  if (state.profileCrop) {
+    return h("div", { class: "step-container edit-panel" }, renderCropEditor());
+  }
+  return h("div", { class: "step-container edit-panel" },
+    // Sin rótulo repetido: la pestaña ya dice «Perfil»; el h1 queda para lectores de pantalla.
+    h("h1", { class: "sr-only", tabindex: "-1" }, "Perfil"),
+    renderProfileHeroComposition(),
+    renderPhotoInfoCard(),
+    profilePhotoTools(),
     renderPhotoGuideCard(),
     h("div", { class: "profile-fields" },
       profileField("Nombre de tu tienda", "pf-name", d.name, { maxlength: 80, oninput: bind((v) => { d.name = v; }) }),

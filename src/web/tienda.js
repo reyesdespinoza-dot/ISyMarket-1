@@ -541,14 +541,6 @@ async function store(slug) {
     if (Number.isInteger(c) && c > 0 && c <= 9999999) tipField.value = c % 100 === 0 ? String(c / 100) : (c / 100).toFixed(2);
   }
   if (shipping?.delivery_enabled && typeof draft?.delivery?.address === "string") addrInput.value = draft.delivery.address.slice(0, 240);
-  // Si ya existe un QR, regresar al catálogo no debe dejar al comprador sin acceso al folio.
-  const pending = await openOrderInThisSession(slug);
-  if (pending?.payment) {
-    const id = encodeURIComponent(pending.id);
-    const href = isPagesDemo ? "./tienda.html?order=" + id : "/pedido/" + id;
-    sections.unshift(h("a", { class: "notice notice-info", href },
-      "Volver al pedido " + folio(pending.id) + " · " + mxn(pending.total_cents)));
-  }
   if (config?.linq_mode === "live") {
     const contact = h("div");
     sections.push(contact);
@@ -557,6 +549,14 @@ async function store(slug) {
       contact.append(h("a", { class: "primary", href: `sms:${info.number}&body=${encodeURIComponent(info.text)}` }, "Pedir por iMessage"),
         h("p", {}, `Envía «${info.text}» al ${info.number} desde Mensajes.`));
     }).catch(() => {}); // El canal es opcional, el carrito funciona sin él.
+  }
+  // Si ya existe un QR, regresar al catálogo no debe dejar al comprador sin acceso al folio.
+  const pending = await openOrderInThisSession(slug);
+  if (pending?.payment) {
+    const id = encodeURIComponent(pending.id);
+    const href = isPagesDemo ? "./tienda.html?order=" + id : "/pedido/" + id;
+    sections.unshift(h("a", { class: "notice notice-info", href },
+      "Volver al pedido " + folio(pending.id) + " · " + mxn(pending.total_cents)));
   }
   main.replaceChildren(...sections);
   refresh();
@@ -648,7 +648,7 @@ async function renderReceiptPng(order, receiptData) {
   const paidAt = settlement.verified_at || order.updated_at || new Date().toISOString();
   const dateStr = new Date(paidAt).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" });
   // Recibo simulado (demo / fixture: live !== true): sin mención de Pey; producción igual.
-  const methodLabel = simulated ? (settlement.payment_method === "CARD" ? "Tarjeta · prueba" : "CoDi · prueba") : settlement.payment_method === "CARD" ? "Tarjeta (pey)" : "CoDi directo (pey)";
+  const methodLabel = simulated ? (settlement.payment_method === "CARD" ? "Tarjeta · prueba" : "CoDi · prueba") : settlement.payment_method === "CARD" ? "Tarjeta (pey)" : order.payment?.method === "LINK" ? "CoDi por enlace (pey)" : "CoDi directo (pey)";
   const txId = settlement.transaction_id || receiptData?.receipt?.pey?.transaction_id || "—";
   const hash = String(receiptData?.receipt_sha256 || receiptData?.sha256 || "").slice(0, 16);
   const rows = (order.items || []).map((it) => {
@@ -784,6 +784,9 @@ function receiptShareText(order, receiptData) {
 }
 
 function payBlockerCopy(blocker) {
+  if (blocker?.code === "LINK_LIMITED" || blocker?.code === "LINK_PAUSED") {
+    return { title: "Pago por enlace en pausa.", detail: "Puedes pagar con CoDi desde la app de tu banco." };
+  }
   if (blocker?.code === "PAYOUT_NOT_ELIGIBLE") {
     return {
       title: "Esta tienda todavía no puede recibir pagos con CoDi.",
@@ -944,7 +947,13 @@ async function orderPage(id, latest) {
     }
     const waitingForAgreement = neg?.status === "PROPOSED" || (o.negotiation_required && neg?.status !== "ACCEPTED");
     if (!open && !waitingForAgreement) {
-      if (payBlocker) {
+      const linkBlocker = config.new_links_paused ? { code: "LINK_PAUSED" } : payBlocker;
+      const linkUnavailable = ["LINK_LIMITED", "LINK_PAUSED"].includes(linkBlocker?.code);
+      if (linkUnavailable) {
+        const copy = payBlockerCopy(linkBlocker);
+        parts.push(h("div", { class: "notice notice-info" }, icon("clock"), h("div", {}, h("b", {}, copy.title), " ", copy.detail)));
+      }
+      if (payBlocker && !["LINK_LIMITED", "LINK_PAUSED"].includes(payBlocker.code)) {
         const copy = payBlockerCopy(payBlocker);
         parts.push(h("div", { class: "notice notice-warn" }, icon("alert"), h("div", {}, h("b", {}, copy.title), " ", copy.detail)));
         parts.push(h("div", { class: "pay-choices" }, h("button", { type: "button", class: "choice choice-retry", onclick: () => { payBlocker = null; orderPage(id).catch((err) => toast(err?.message || "No se pudo recargar el pedido.", true)); } }, h("span", { class: "choice-text" }, h("span", { class: "choice-title" }, "Intentar de nuevo"), h("span", { class: "choice-desc" }, "Volver a cargar las formas de pago")))));
@@ -972,18 +981,21 @@ async function orderPage(id, latest) {
         // Los textos de producción se conservan íntegros fuera de la demo.
         const demoPay = config.browser_demo === true || config.payments_mode === "fixture";
         const qr = withPayment(h("button", { type: "button", class: "choice choice-on" }, icon("qr"), h("span", { class: "choice-text" }, h("span", { class: "choice-title" }, "Pagar con CoDi"), h("span", { class: "choice-desc" }, demoPay ? "Cobro de prueba: se simula aquí, sin banco." : "Desde la app de tu banco, sin instalar nada"))), () => api("POST", `/v1/orders/${encodeURIComponent(id)}/pay`, { method: "QR" }, id));
-        const link = withPayment(h("button", { type: "button", class: "choice" }, icon("card"), h("span", { class: "choice-text" }, h("span", { class: "choice-title" }, "Pagar con tarjeta"), h("span", { class: "choice-desc" }, demoPay ? "Cobro de prueba: no se abre el sitio de Pey. Se simula aquí." : "Si tu banco no tiene CoDi. Se abre el sitio seguro de Pey"))), async () => { await api("POST", `/v1/orders/${encodeURIComponent(id)}/pay`, { method: "LINK" }, id); });
-        parts.push(h("div", { class: "pay-choices" }, qr, link));
+        const link = withPayment(h("button", { type: "button", class: "choice" }, icon("card"), h("span", { class: "choice-text" }, h("span", { class: "choice-title" }, config.browser_demo === true ? "Pagar con tarjeta" : "Pagar por enlace"), h("span", { class: "choice-desc" }, demoPay ? "Cobro de prueba: no se abre el sitio de Pey. Se simula aquí." : "Revisa en Pey las formas de pago y el total con posibles comisiones"))), async () => { await api("POST", `/v1/orders/${encodeURIComponent(id)}/pay`, { method: "LINK" }, id); });
+        parts.push(h("div", { class: "pay-choices" }, qr, linkUnavailable ? null : link));
       }
     } else if (open) {
       const expiry = expiryText(p.expires_at);
       const dead = !expiry || expiry.time <= Date.now();
-      if (p.method === "QR" && validQrImage(p.qr_image) && !dead) {
+      // Pey puede devolver el PNG en base64 sin el prefijo de URL de datos.
+      const qrSrc = typeof p.qr_image === "string" && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(p.qr_image)
+        ? "data:image/png;base64," + p.qr_image : p.qr_image;
+      if (p.method === "QR" && validQrImage(qrSrc) && !dead) {
         const simulatedQr = p.live !== true;
         parts.push(h("div", { class: "qr-block" },
           h("p", { class: "qr-store" }, `CoDi · ${o.store.name}`),
           h("p", { class: "qr-amount" }, mxn(o.total_cents)),
-          h("div", { class: "qr-frame" }, h("img", { class: "qr", src: p.qr_image, alt: `Código QR CoDi de ${o.store.name} por ${mxn(o.total_cents)}` })),
+          h("div", { class: "qr-frame" }, h("img", { class: "qr", src: qrSrc, alt: `Código QR CoDi de ${o.store.name} por ${mxn(o.total_cents)}` })),
           h("p", { id: "qr-expiry", class: "qr-expiry", "aria-live": "polite" }, expiry ? expiry.label() : "Sin fecha de vencimiento"),
           simulatedQr ? h("p", { class: "qr-state" }, "No escanees este QR. Pulsa «Simular pago» para continuar la prueba. Ningún banco realizará un cobro.") : h("ol", { class: "qr-steps", "aria-label": "Cómo pagar" },
             h("li", {}, "Abre la app de tu banco."),
@@ -997,7 +1009,7 @@ async function orderPage(id, latest) {
       }
       if (p.method === "PN") parts.push(h("p", {}, "Te mandamos una solicitud de cobro CoDi a tu celular. Ábrela en la app de tu banco y apruébala."), h("p", { class: "qr-where" }, promiseText(o)));
       if (p.method === "LINK") {
-        if (/^https:\/\//.test(p.link_url || "")) parts.push(h("p", {}, h("a", { class: "btn primary", href: p.link_url, rel: "noopener" }, "Ir a pagar con tarjeta")));
+        if (/^https:\/\//.test(p.link_url || "")) parts.push(h("p", {}, h("a", { class: "btn primary", href: p.link_url, rel: "noopener" }, "Abrir enlace de Pey")));
         else parts.push(h("p", { class: "qr-state" }, "Link de pago en modo prueba: ", p.link_url || "sin link"));
         parts.push(h("p", { class: "qr-where" }, promiseText(o)));
       }

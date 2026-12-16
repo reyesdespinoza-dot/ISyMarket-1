@@ -1,0 +1,4 @@
+busybox BusyBox v1.36.1 (Ubuntu 1:1.36.1-6ubuntu3.1) multi-call binary.
+wins_commit=a0e77650e729081b789fd755c7b8ebf4ff863059
+zig 0.16.0
+glibc_i386 2.39-0ubuntu8.13

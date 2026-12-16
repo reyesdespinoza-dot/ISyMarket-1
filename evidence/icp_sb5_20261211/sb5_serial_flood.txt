@@ -1,0 +1,11 @@
+bun test v1.4.2 (744846f84)
+
+tests/sb5_audit.test.ts:
+SB5OBS serial_flood [{"t":1,"console_bytes":75829,"scope_mem":"187416576","alive":true},{"t":2,"console_bytes":153211,"scope_mem":"187523072","alive":true},{"t":3,"console_bytes":230839,"scope_mem":"187285504","alive":true},{"t":4,"console_bytes":310100,"scope_mem":"187285504","alive":true},{"t":5,"console_bytes":387813,"scope_mem":"187285504","alive":true},{"t":6,"console_bytes":465425,"scope_mem":"188100608","alive":true},{"t":7,"console_bytes":544076,"scope_mem":"187904000","alive":true},{"t":8,"console_bytes":621219,"scope_mem":"187981824","alive":true}]
+
+ 1 pass
+ 11 filtered out
+ 0 fail
+ 1 expect() calls
+Ran 1 test across 1 file. [8.93s]
+rc=0

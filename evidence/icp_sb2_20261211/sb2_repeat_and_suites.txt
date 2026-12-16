@@ -1,0 +1,16 @@
+## repeat 2 loadavg=1.36 1.39 0.75 4/1857 48521
+ 10 pass
+ 0 fail
+## repeat 3 loadavg=1.76 1.47 0.79 1/1846 49528
+ 10 pass
+ 0 fail
+## SB1
+ 4 pass
+ 0 fail
+## leftovers units=0 dirs=0 qemu=0
+## typecheck
+rc=0
+## default suite
+ 366 pass
+ 16 skip
+ 0 fail

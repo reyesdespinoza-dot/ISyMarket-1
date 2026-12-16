@@ -1,0 +1,7 @@
+# mutation check: each line disables one provider check; the ICP suite must fail
+s/if (this.nonces.has(nonceKey)) return deny("replay");/\/\/M1/ =>  62 pass  1 fail 
+s/if (this.consumedGrants.has(g.grant_id as string)) return deny("grant_already_used");/\/\/M2/ =>  62 pass  1 fail 
+s/if (g.audience !== this.cfg.providerId || g.provider_id !== this.cfg.providerId) return deny("grant_wrong_audience");/\/\/M3/ =>  62 pass  1 fail 
+s/if (!j || j.buyer_id !== requesterId) return deny("job_not_found");/if (!j) return deny("job_not_found");/ =>  62 pass  1 fail 
+s/if (prior.digest !== requestDigest) return deny("idempotency_conflict");/\/\/M5/ =>  62 pass  1 fail 
+s/if (this.revokedGrants.has(g.grant_id as string)) return deny("grant_revoked");/\/\/M6/ =>  62 pass  1 fail 

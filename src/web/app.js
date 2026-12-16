@@ -4075,8 +4075,11 @@ function tillTab(ctx) {
       try {
         await requestPayment();
       } catch (err) {
+        const offerQr = method === "LINK" && ["LINK_LIMITED", "LINK_PAUSED"].includes(err.code);
         fill(sale, h("div", { class: "ticket" }, money(o.order.total_cents),
-          h("button", { onclick: run(requestPayment) }, "Reintentar cobro del pedido")));
+          offerQr
+            ? h("button", { onclick: () => chargeNow(o.order) }, "Cobrar este pedido con QR CoDi")
+            : h("button", { onclick: run(requestPayment) }, "Reintentar cobro del pedido")));
         throw err;
       }
     } finally { chargeButtons.forEach((button) => { button.disabled = false; }); }
@@ -4264,7 +4267,7 @@ function tillTab(ctx) {
         CLIENTELA_ACTIVA ? h("label", { class: "till-cl" }, "¿A quién le anotas la venta?", clientSel) : null,
         CLIENTELA_ACTIVA ? fiadoRow : null,
       h("div", { class: "pay-methods" },
-          (() => { const qrButton = h("button", { class: "primary", disabled: off, onclick: charge("QR") }, icon("qr"), "Cobrar con QR CoDi"); const pn = h("button", { disabled: off, onclick: charge("PN"), style: "white-space:nowrap" }, icon("phone"), "Enviar al celular"); const link = h("button", { class: "ghost", disabled: off, onclick: charge("LINK") }, icon("card"), "Link de pago con tarjeta"); chargeButtons.push(qrButton, pn, link); return [qrButton, h("div", { class: "row", style: "flex-wrap:nowrap" }, phone, pn), link]; })()), sale))),
+          (() => { const qrButton = h("button", { class: "primary", disabled: off, onclick: charge("QR") }, icon("qr"), "Cobrar con QR CoDi"); const pn = h("button", { disabled: off, onclick: charge("PN"), style: "white-space:nowrap" }, icon("phone"), "Enviar al celular"); const link = h("button", { class: "ghost", disabled: off, onclick: charge("LINK") }, icon("card"), "Link de pago con tarjeta"); chargeButtons.push(qrButton, pn, link); return [qrButton, h("div", { class: "row", style: "flex-wrap:nowrap" }, phone, pn), CONFIG.new_links_paused ? h("small", {}, "Pago por enlace en pausa.") : link]; })()), sale))),
     h("h2", {}, "Pedidos"),
     h("label", { class: "neg-toggle", style: "display:flex;gap:8px;align-items:center;margin:0 0 8px" }, negToggle,
       h("span", {}, "Acordar tiempo de preparación antes de cobrar (pedidos en línea)")),

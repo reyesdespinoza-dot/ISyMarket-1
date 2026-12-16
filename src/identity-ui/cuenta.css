@@ -1,0 +1,49 @@
+@font-face{font-family:Inter;src:url(/font-inter.woff2);font-weight:100 900}
+@font-face{font-family:Fraunces;src:url(/font-fraunces.woff2);font-weight:100 900}
+:root{font:16px Inter,sans-serif;color:#123d35;background:#f7f5ee;--green:#075e50}
+*{box-sizing:border-box}
+body{margin:0;padding:0 5vw 36px}
+header,main{max-width:1000px;margin:auto}
+header,.brand{display:flex;align-items:center}
+header{justify-content:space-between;padding:24px 0}
+.brand{font:700 23px Fraunces,serif;gap:9px;color:inherit;text-decoration:none}
+.brand img{width:35px;border-radius:10px}
+header span{background:#f5e6c5;color:#6f4b0b;padding:7px 12px;border-radius:20px;font-size:13px;font-weight:600}
+main{display:grid;grid-template-columns:1fr 1.06fr;background:white;border-radius:30px;overflow:hidden;box-shadow:0 14px 45px #193f300d}
+.hero{background:#073e35;color:#fff9ea;padding:54px 10% 0;display:flex;flex-direction:column}
+.kicker{letter-spacing:2px;color:#96f5c8;font-size:12px;font-weight:700}
+h1,h2{font-family:Fraunces,serif;font-weight:620;letter-spacing:-.045em}
+h1{font-size:clamp(40px,4.7vw,58px);line-height:1.03;margin:22px 0}
+em{color:#91f1be;font-style:normal}
+.hero p{color:#d4e6de;line-height:1.6;max-width:325px;margin:0 0 24px}
+svg{width:120%;margin:auto -10% 0}
+.account{padding:42px 11%;align-self:center;min-width:0}
+h2{margin:0 0 22px;font-size:34px}
+button,input,.outline{font:inherit;border-radius:12px;padding:13px 14px;width:100%;color:inherit;border:1px solid #c5d5ce;background:#fff;min-height:46px}
+input{display:block;font-size:16px;margin-top:7px;font-weight:400}
+button,.outline{font-size:15px;text-decoration:none;display:block;text-align:center;cursor:pointer;font-weight:650}
+:focus-visible{outline:3px solid #16a883;outline-offset:2px}
+button:disabled{cursor:default;background:#f2f4f2;color:#5b6b64}
+button:enabled:hover,.outline:hover{background:#e4f6ed}
+label{display:block;font-weight:600;font-size:14px;margin:16px 0 0}
+[hidden]{display:none!important}
+.primary{background:var(--green);border:none;color:#fff;margin:20px 0 12px}
+.primary:enabled:hover{background:#07483e}
+.link,#show{color:var(--green);background:transparent;border:none}
+.pass{display:block;position:relative}
+.pass input{padding-right:88px}
+#show{position:absolute;right:0;top:0;width:auto;font-size:14px}
+.hint,.info{font-size:13px;line-height:1.48;color:#506860;margin:9px 0 16px}
+.info{background:#f3f6f2;padding:12px 15px;border-radius:12px;margin:16px 0 0}
+.or{font-size:13px;display:flex;align-items:center;gap:12px;color:#576b65}
+.or:before,.or:after{content:"";flex:1;border-top:1px solid #dde4de}
+#message:empty{margin:0}
+#message{font-size:14px;color:#9c3122;line-height:1.45}
+#message.ok{color:var(--green)}
+#email{overflow-wrap:anywhere;margin-bottom:0}
+@media(max-width:740px){body{padding:0 16px 20px}main{display:block;border-radius:23px;max-width:460px}header{max-width:460px;padding:17px 0}.brand{font-size:21px}.brand img{width:30px}header span{font-size:12px}.hero{position:relative;padding:22px 6%}.hero svg{position:absolute;width:36%;right:3%;bottom:0;margin:0}.hero p,.kicker{display:none}h1{font-size:clamp(23px,6vw,30px);margin:0}.account{padding:24px 7%}h2{font-size:27px;margin-bottom:16px}}
+#business{margin:0 0 12px}
+#backup{width:min(92vw,500px);max-height:85dvh;border:none;border-radius:24px;padding:0 22px 20px;box-sizing:border-box}
+#backup::backdrop{background:rgb(6 45 38 / .54)}
+#backup nav{display:flex;justify-content:space-between;gap:10px;position:sticky;top:0;background:white;padding:12px 0;border-bottom:1px solid #dae5dd}
+#backup button{width:auto;padding:8px 15px;min-height:40px}

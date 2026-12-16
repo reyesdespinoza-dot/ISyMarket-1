@@ -70,3 +70,16 @@ test("published shops serve responsive AVIF and WebP without modifying original 
     expect(html.includes(media.json.url + "?w=480 480w")).toBe(true);
   } finally { h.db.close(); }
 });
+
+test("the home module shrinks while its static and deferred imports stay external", async () => {
+  const webDir = join(import.meta.dir, "../src/web");
+  const h = harness(undefined, { webDir });
+  try {
+    const source = await Bun.file(join(webDir, "app.js")).text();
+    const served = await verifyCache(h, "/app.js");
+    expect(Bun.gzipSync(Buffer.from(served)).length).toBeLessThan(Bun.gzipSync(Buffer.from(source)).length);
+    const parser = new Bun.Transpiler({ loader: "js" });
+    const imports = (code: string) => parser.scanImports(code).map(i => [i.kind, i.path]).sort();
+    expect(imports(served)).toEqual(imports(source));
+  } finally { h.db.close(); }
+});

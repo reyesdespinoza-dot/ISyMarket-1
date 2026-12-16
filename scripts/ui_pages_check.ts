@@ -75,14 +75,14 @@ try {
   assert.equal(await slogan.inputValue(), "Recién horneado");
   await page.getByRole("button", { name: "Seguir sin voz" }).click();
   await slogan.press("Enter");
-  await page.getByRole("button", { name: "Sí, así es" }).click();
+  await page.locator(".dz-echo-actions").getByRole("button", { name: "Sí", exact: true }).click();
   const businessName = page.getByRole("textbox", { name: /llama tu negocio/ });
   await businessName.fill("La Espiga");
   await page.getByRole("button", { name: "Activar voz" }).click();
   assert.equal(await businessName.inputValue(), "La Espiga");
   await page.getByRole("button", { name: "Seguir sin voz" }).click();
   await businessName.press("Enter");
-  await page.getByRole("button", { name: "Sí, así es" }).click();
+  await page.locator(".dz-echo-actions").getByRole("button", { name: "Sí", exact: true }).click();
   await page.getByPlaceholder(/Cinco dígitos/).waitFor();
   console.log("OK immediate typing, stable input, replay, silent mode and voice reactivation");
 
@@ -97,7 +97,7 @@ try {
   await cp.fill("06000");
   await cp.press("Enter");
   await page.locator(".dz-echo-text").filter({ hasText: /Cuauhtémoc/ }).waitFor();
-  await page.getByRole("button", { name: "Corregir" }).click();
+  await page.locator(".dz-echo-actions").getByRole("button", { name: "Corrijo", exact: true }).click();
   await page.getByRole("button", { name: "No sé mi código postal" }).click();
   await page.getByLabel("Estado", { exact: true }).selectOption({ index: 1 });
   const municipio = page.getByLabel("Municipio o alcaldía", { exact: true });
@@ -127,10 +127,10 @@ try {
   assert.equal(zone.municipio, "Cuauhtémoc");
   assert.equal(zone.estado, "Ciudad de México");
   console.log("OK v2 draft, persistent region lists and municipality search");
-  await page.getByRole("button", { name: "Sí, así es" }).click();
+  await page.locator(".dz-echo-actions").getByRole("button", { name: "Sí", exact: true }).click();
   await page.getByRole("textbox", { name: /te compra normalmente/ }).fill("Vecinos");
   await page.locator("#dz-confirm").click();
-  await page.getByRole("button", { name: "Sí, así es" }).click();
+  await page.locator(".dz-echo-actions").getByRole("button", { name: "Sí", exact: true }).click();
   await page.getByRole("button", { name: "Activar voz" }).click();
   await page.getByRole("button", { name: "Efectivo", exact: true }).click();
   await page.locator(".dz-hear-opt").first().click();
@@ -153,10 +153,10 @@ try {
   await page.locator("#dz-email").fill("tienda@example.test");
   await page.locator("#dz-phone").fill("5500000000");
   await page.locator("#dz-create").click();
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("ism.studio.v1")!).account.name), "Pan del Barrio");
   // Nodo 30: la tienda nueva no se publica desde aquí; «Tienda» abre el menú de Editar por secciones.
   const shopLink = page.locator(".dz-created a.btn.primary", { hasText: "Tienda" });
   await shopLink.waitFor();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("ism.studio.v1")!).account.name), "Pan del Barrio");
   await shopLink.click();
   await page.locator("#edit-publish-btn").waitFor();
   assert(page.url().startsWith(home + "facil.html?site="));

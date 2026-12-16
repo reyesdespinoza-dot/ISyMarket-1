@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#073e35">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="../movil.css">
+<link rel="stylesheet" href="../centro.css">
+<link rel="stylesheet" href="./avisos.css">
+<title>Avisos · ISyMarket</title>
+</head>
+<body><main id="app" class="centro">
+<div class="scroll">
+<div class="top"><nav><div class="brand"><img src="./icon-192.png" alt="">ISyMarket</div><span class="tag">Práctica</span></nav>
+<h1>Avisos de pedidos</h1><p>Horno de Miga</p></div>
+<section class="inside">
+<div id="safari" hidden>
+<h2>Agrega Avisos al inicio</h2>
+<ol><li>En Safari toca <b>Compartir</b>.</li><li>Elige <b>Agregar a inicio</b> y confirma.</li><li>Abre <b>Avisos</b> desde la pantalla de inicio y pega el código que copió ISyMarket.</li></ol>
+</div>
+<div id="connect" hidden>
+<h2>Conecta tu teléfono</h2>
+<p>Recibe el folio de cada pedido de práctica aunque ISyMarket esté cerrada.</p>
+<label>Código de Cuenta<input id="code" type="password" placeholder="Mantén pulsado para pegar" autocomplete="off" maxlength="24" autocapitalize="none" spellcheck="false"></label>
+<button class="primary" id="activate" disabled>Activar avisos</button>
+</div>
+<div id="done" hidden><h2>Avisos de la tienda</h2><p>Abre ISyMarket para consultar los pedidos. Puedes desactivar los avisos en Cuenta.</p></div>
+<p role="status" id="message">Preparando los avisos…</p>
+<a href="isymarket-caja://pedidos">Abrir pedidos en ISyMarket</a>
+</section></div></main>
+<script src="./alta.js" defer></script></body></html>

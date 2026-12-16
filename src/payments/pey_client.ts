@@ -26,6 +26,8 @@ export interface CreateLinkInput {
 /** GET /payment-link/{id}. Card or CoDi, chosen by the payer on pey's hosted page. */
 export interface PeyPaymentLink {
   id: string;
+  clientReferenceId?: string;
+  isMultiplePayments?: boolean;
   amount: number;
   status: "PENDING" | "PROCESSING" | "PAID" | "PARTIAL";
   remainingAmount?: number;
@@ -178,7 +180,13 @@ export class HttpPeyClient implements PeyClient {
       true,
     );
     if (r.status !== 200 && r.status !== 201) throw new PeyError("REJECTED", r.status, r.json?.error?.type ?? null, r.json?.error?.message ?? "payment link rejected");
-    return { id: String(r.json.id), url: String(r.json.url) };
+    const { id, url } = r.json ?? {};
+    if (typeof id !== "string" || !/^[A-Za-z0-9]+$/.test(id) ||
+        (url !== `https://app.pey.mx/checkout/payment-link/${id}` && url !== `https://app.pey.mx/payment-link/${id}`)) {
+      // A charge may exist already. Never publish an untrusted URL or create a duplicate.
+      throw new PeyError("UNKNOWN_OUTCOME", r.status, null, "unrecognized payment link");
+    }
+    return { id, url };
   }
 
   async getPaymentLink(id: string) {

@@ -1,0 +1,5 @@
+push.default=(unset => simple)
+branch.docs/icp-g0-20261211.merge=refs/heads/main
+* docs/icp-g0-20261211                add4a42 [origin/main: adelante 6] feat(icp): SB4 — personalidad win-compat (WINS winrun32) dentro de la frontera VM
+remote-tracking refs containing d9dd1c3 (local view): 0
+commits ahead of origin/main: 6

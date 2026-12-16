@@ -1,0 +1,12 @@
+bun test v1.4.2 (744846f84)
+
+tests/sb5_audit.test.ts:
+SB5OBS real_cancel_vm_detail {"tasks":"4","pid":653728,"pidAlive":true,"comm":"qemu-system-x86","stillAliveAfter1500ms":true}
+SB5OBS real_cancel_during_boot {"cancel_state":"CANCELLED","procsAtCancel":0,"held":["icp-653718-1-job-4b5779b882a87cdff75f1d92"],"procsAfter":0,"unitsAfter":"active","orphans_reported":[],"metrics":[]}
+
+ 1 pass
+ 10 filtered out
+ 0 fail
+ 4 expect() calls
+Ran 1 test across 1 file. [2.25s]
+rc=0

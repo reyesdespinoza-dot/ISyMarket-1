@@ -1,0 +1,4 @@
+HEAD(base)=d9dd1c376c1c560c364e1c6be905eee12dba57e7 bun=1.4.2 date=2026-12-11T10:48:42-06:00 loadavg=2.57 2.44 2.28 1/2573 2940054
+$ bun run typecheck
+$ tsc --noEmit
+rc=0

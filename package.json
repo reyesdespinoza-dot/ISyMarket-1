@@ -28,6 +28,8 @@
     "demo:slice": "bun run scripts/demo_slice.ts"
   },
   "devDependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
+    "@noble/hashes": "2.0.1",
     "@types/three": "0.187.0",
     "bun-types": "^1.4.5",
     "playwright-core": "^1.65.2",
@@ -41,6 +43,7 @@
     "@google/genai": "^3.7.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "heic-convert": "2.1.0",
+    "jose": "6.2.19",
     "onnxruntime-node": "^1.31.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",

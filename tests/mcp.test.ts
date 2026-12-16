@@ -63,9 +63,9 @@ afterAll(async () => {
   }
 });
 
-async function httpClient(token: string) {
+async function httpClient(token: string, endpoint = "/mcp") {
   const c = new Client({ name: "isymarket-test", version: "0" });
-  await c.connect(new StreamableHTTPClientTransport(new URL(base + "/mcp"), { requestInit: { headers: { authorization: "Bearer " + token } } }));
+  await c.connect(new StreamableHTTPClientTransport(new URL(base + endpoint), { requestInit: { headers: { authorization: "Bearer " + token } } }));
   return c;
 }
 async function stdioClient(token: string) {
@@ -217,4 +217,49 @@ describe("MCP HTTP transport guards", () => {
     expect(await p.exited).toBe(2);
     expect(await new Response(p.stdout).text()).toBe(""); // nothing on the protocol channel
   });
+});
+
+test("CoDiA commerce over HTTP: provider-bound read access, discovery, denial and revocation", async () => {
+  const site = async (owner: string, provider_id: string, slug: string) => {
+    const r = await api("POST", "/v1/sites", owner, {
+      provider_id, slug, name: "Horno", theme: "clean-commerce", tagline: "Pan de hoy",
+      about: "Pan dulce", contact: { whatsapp: "5512345678" },
+    });
+    expect(r.status).toBe(201);
+    return r.json.id;
+  };
+  const own = await site(fx.seller, fx.providerId, "horno-uno");
+  const other = await site(fx.other, fx.otherProviderId, "horno-dos");
+  expect((await api("POST", `/v1/sites/${own}/offers`, fx.seller, {
+    sku: "PAN", name: "Concha", price_cents: 1500, track_inventory: true, stock_qty: 2,
+  })).status).toBe(201);
+  const grant = await api("POST", "/v1/tokens/agent", fx.seller, {
+    provider_id: fx.providerId, scopes: ["site:read"], ttl_s: 300,
+  });
+  expect(grant.status).toBe(201);
+  const c = await httpClient(grant.json.token, "/mcp/commerce");
+  const call = (name: string, args = {}) => c.callTool({ name, arguments: args });
+  try {
+    const queries = ["accounting_summary", "catalog_get", "catalog_list", "catalog_search", "inventory_list_low_stock"];
+    expect((await c.listTools()).tools.map(t => t.name).sort()).toEqual([...queries, "commerce_list_sites", "tools_catalog"].sort());
+    const catalog = data(await call("tools_catalog"));
+    expect(catalog.total).toBe(queries.length);
+    expect(Object.values(catalog.groups).flat().map((t: any) => t.name).sort()).toEqual(queries);
+    expect(data(await call("commerce_list_sites")).sites.map((s: any) => s.id)).toEqual([own]);
+    expect(data(await call("catalog_search", { q: "Concha" })).offers[0].sku).toBe("PAN");
+    expect(data(await call("catalog_get", { sku: "PAN" })).price_cents).toBe(1500);
+    expect(data(await call("inventory_list_low_stock", { threshold: 2 })).offers[0].stock_qty).toBe(2);
+    expect((await call("accounting_summary")).isError).toBe(false);
+    for (const name of queries) {
+      expect(data(await call(name, { site_id: other })).error.code).toBe("NOT_FOUND");
+    }
+    for (const name of ["catalog_propose_change", "inventory.propose_adjustment", "assets_generate_image", "site_update_spec"]) {
+      expect(data(await call(name)).error.code).toBe("FORBIDDEN");
+    }
+    expect(data(await call("catalog_list")).offers[0].stock_qty).toBe(2);
+    await api("POST", `/v1/tokens/${grant.json.token_id}/revoke`, fx.seller);
+    await expect(call("catalog_list")).rejects.toThrow();
+  } finally {
+    await c.close();
+  }
 });

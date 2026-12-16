@@ -19,7 +19,7 @@ import {
  byte con SHA-256 registrado (véase el JSON de evidencia). No hay red en la
  prueba: el fixture vive en tests/fixtures/catalog_photo/.
 
- Deja evidencia en evidence/catalog_photo_ai/:
+ Deja evidencia en data/browser/catalog_photo_ai/:
    - mask_preview.png  (máscara alfa renderizada, escala de grises)
    - whisk_result.json (métricas, origen del fixture, entorno)
 */
@@ -28,7 +28,7 @@ const N = CATALOG_PHOTO_SIZE;
 const FIXTURE = "tests/fixtures/catalog_photo/whisk.png";
 const FIXTURE_SOURCE = "https://github.com/xuebinqin/U-2-Net/blob/master/test_data/test_images/whisk.png";
 const FIXTURE_SHA256 = "4eb7b7e9f73fe4516c66b9c6ab18fbd39de1596e8c16a89e3d7c7f6f6b2b8576";
-const EVIDENCE_DIR = "evidence/catalog_photo_ai";
+const EVIDENCE_DIR = "data/browser/catalog_photo_ai";
 
 // ——— PNG: decodificador mínimo (8 bits, RGB/RGBA, sin entrelazo) ———
 

@@ -32,7 +32,7 @@ import { harness } from "./helpers";
  */
 
 const CHROME = process.env.CHROME || (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "/usr/bin/google-chrome");
-const OUT = process.env.COMODIAQA_SHOTS_DIR || "C:/Users/despi/Documents/Codex/2026-12-09/hola-usa-isymem-para-que-seas/work/codia-escritura-qa";
+const OUT = process.env.COMODIAQA_SHOTS_DIR || "data/browser/descubre";
 mkdirSync(OUT, { recursive: true });
 
 /** Entorno simulado de la página. Un solo init script, configurable. */

@@ -1,0 +1,6 @@
+# 3 consecutive runs: ICP_SB3=1 ICP_SB3_REAL=1 bun test tests/icp_sb3_vm.test.ts (2026-12-11, HEAD d632569 + SB3 working tree)
+MemAvailable before run1: 7300208 kB | run1: 15 pass 0 fail 104 expect() [20.00s] | leftovers: 0 icp-* units, rt/ empty
+MemAvailable before run2: 7228848 kB | run2: 15 pass 0 fail 104 expect() [21.26s] | leftovers: 0 icp-* units, rt/ empty
+MemAvailable before run3: 7197000 kB | run3: 15 pass 0 fail 104 expect() [21.21s] | leftovers: 0 icp-* units, rt/ empty
+# Each run also listed 1 job dir icp-183152-1-job-4b5779b882a87cdff75f1d92: left by an EARLIER failing run (11:59:36,
+# before the provider cancel/expire race fix); its QEMU had been stopped by systemd. Removed by hand afterwards.

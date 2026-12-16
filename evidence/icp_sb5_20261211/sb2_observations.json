@@ -1,0 +1,114 @@
+{
+  "probe": "net=lo,;virtio=0x0003,;pci=_1_0x010601,_1_0x060000,_1_0x060100,_1_0x078000,_1_0x0c0500,;blk=;mounts=rootfs:/:rootfs,proc:/proc:proc,sys:/sys:sysfs,dev:/dev:devtmpfs,;canary_files=0;canary_cmdline=0;wget=noreach;other_tenant=none;marker=hola mundo resume esto",
+  "tenants": {
+    "a": "net=lo,;virtio=0x0003,;pci=_1_0x010601,_1_0x060000,_1_0x060100,_1_0x078000,_1_0x0c0500,;blk=;mounts=rootfs:/:rootfs,proc:/proc:proc,sys:/sys:sysfs,dev:/dev:devtmpfs,;canary_files=0;canary_cmdline=0;wget=noreach;other_tenant=none;marker=tenant-A-secret-5c6a2823-3148-4ab3-9c3f-83b9f6f11d16",
+    "b": "net=lo,;virtio=0x0003,;pci=_1_0x010601,_1_0x060000,_1_0x060100,_1_0x078000,_1_0x0c0500,;blk=;mounts=rootfs:/:rootfs,proc:/proc:proc,sys:/sys:sysfs,dev:/dev:devtmpfs,;canary_files=0;canary_cmdline=0;wget=noreach;other_tenant=none;marker=tenant-B-secret-75bb24a6-2f18-42a0-8b01-de32044092ee"
+  },
+  "flood": {
+    "state": "FAILED",
+    "wall_ms": 852,
+    "metrics": [
+      {
+        "handle": "icp-670737-1-job-4b5779b882a87cdff75f1d92",
+        "qemu_pid": 670835,
+        "boot_ms": 725,
+        "guest_report": "ICP1 READY job-4b5779b882a87cdff75f1d92 net=lo, blk=none kernel=7.0.0-44-generic",
+        "run_ms": 28,
+        "exited_before_kill": false,
+        "qemu_vmhwm_kb": 198252,
+        "scope_result": "success",
+        "exit_code": 0,
+        "exit_signal": null,
+        "cleanup_ms": 99
+      }
+    ]
+  },
+  "liar": {
+    "state": "FAILED",
+    "wall_ms": 754,
+    "metrics": [
+      {
+        "handle": "icp-670737-1-job-4b5779b882a87cdff75f1d92",
+        "qemu_pid": 670886,
+        "boot_ms": 654,
+        "guest_report": "ICP1 READY job-4b5779b882a87cdff75f1d92 net=lo, blk=none kernel=7.0.0-44-generic",
+        "run_ms": 0,
+        "exited_before_kill": false,
+        "qemu_vmhwm_kb": 199500,
+        "scope_result": "success",
+        "exit_code": 0,
+        "exit_signal": null,
+        "cleanup_ms": 99
+      }
+    ]
+  },
+  "bigout": {
+    "state": "FAILED",
+    "wall_ms": 746,
+    "metrics": [
+      {
+        "handle": "icp-670737-1-job-4b5779b882a87cdff75f1d92",
+        "qemu_pid": 670920,
+        "boot_ms": 649,
+        "guest_report": "ICP1 READY job-4b5779b882a87cdff75f1d92 net=lo, blk=none kernel=7.0.0-44-generic",
+        "run_ms": 3,
+        "exited_before_kill": false,
+        "qemu_vmhwm_kb": 199928,
+        "scope_result": "success",
+        "exit_code": 0,
+        "exit_signal": null,
+        "cleanup_ms": 93
+      }
+    ]
+  },
+  "crash": {
+    "state": "FAILED",
+    "wall_ms": 739,
+    "metrics": [
+      {
+        "handle": "icp-670737-1-job-4b5779b882a87cdff75f1d92",
+        "qemu_pid": 670940,
+        "boot_ms": 614,
+        "guest_report": "ICP1 READY job-4b5779b882a87cdff75f1d92 net=lo, blk=none kernel=7.0.0-44-generic",
+        "run_ms": 35,
+        "exited_before_kill": true,
+        "scope_result": "success",
+        "exit_code": 0,
+        "exit_signal": null,
+        "cleanup_ms": 90
+      }
+    ]
+  },
+  "oom": {
+    "state": "FAILED",
+    "wall_ms": 1219,
+    "mem_available_mib": {
+      "before": 6537,
+      "after": 6680
+    },
+    "peak_rss_kb": 518180,
+    "metrics": {
+      "handle": "icp-670737-1-job-4b5779b882a87cdff75f1d92",
+      "qemu_pid": 670991,
+      "boot_ms": 632,
+      "guest_report": "ICP1 READY job-4b5779b882a87cdff75f1d92 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 505,
+      "exited_before_kill": true,
+      "scope_result": "oom-kill",
+      "exit_code": null,
+      "exit_signal": "SIGKILL",
+      "cleanup_ms": 83
+    }
+  },
+  "forkbomb": {
+    "scope_tasks": 4,
+    "qemu_threads": 4
+  },
+  "cpu": {
+    "quota_percent": 50,
+    "measured_cores": 0.5
+  },
+  "echo": {
+    "state": "SUCCEEDED"
+  }
+}

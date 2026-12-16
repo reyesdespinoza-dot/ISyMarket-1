@@ -1,0 +1,29 @@
+{
+  "happy": {
+    "state": "SUCCEEDED",
+    "out": "fake:fake-tiny-1:727f9d5e42573127 t0 t1 t2 t3",
+    "input_tokens": 5,
+    "output_tokens": 4
+  },
+  "hostile": {
+    "infer-otherjob": "INFERERR:bad_request",
+    "infer-flags": "INFERERR:bad_request",
+    "infer-badb64": "INFERERR:bad_request",
+    "infer-bigmax": "INFERERR:output_tokens_exceed_lease",
+    "infer-bigin": "INFERERR:input_too_large"
+  },
+  "twice": "r1=INFERRED:ZmFrZTpmYWtlLXRpbnktMTozYjU4MDIxYzE0NmYx;r2=INFERRED:ZmFrZTpmYWtlLXRpbnktMTozYjU4MDIxYzE0NmYx;r3=INFERERR:lease_exhausted",
+  "flood": {
+    "state": "FAILED",
+    "runtime_calls": 1
+  },
+  "crash": {
+    "state": "FAILED",
+    "cost": 0,
+    "aborted": 1
+  },
+  "cancel": {
+    "cancel": "CANCELLED",
+    "aborted": 1
+  }
+}

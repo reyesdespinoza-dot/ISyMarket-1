@@ -6,7 +6,7 @@ import type { DB } from "../core/db";
 import { invalid, MarketError } from "../core/util";
 import type { DeploymentCapabilities } from "../core/capabilities";
 import { listMySites } from "../commerce/sites";
-import { ALL_WORKBENCH_TOOLS, callTool, wireToolName, type ToolDef } from "../agents/workbench";
+import { ALL_WORKBENCH_TOOLS, callTool, commerceToolScope, wireToolName, type ToolDef } from "../agents/workbench";
 import { MCP_VERSION } from "./tools";
 
 /*
@@ -15,7 +15,7 @@ import { MCP_VERSION } from "./tools";
  Gives external agents (Claude Code, Codex, Cursor, custom orchestrators) first-class access to
  ISyMarket's Storefront, DocumentIR, Template Library, Component SDK, Catalog, Licensed Assets,
  and Read-Only Accounting tools — while strictly preserving all AGENTS.md invariants:
-   - Authority stays in `authenticate` + `requireScope("site:write")` + `actsForProvider`.
+   - Authority stays in `authenticate` + `requireScope(commerceToolScope(name))` + `actsForProvider`.
    - Zero `HUMAN_ONLY` tools (never exposes publish, rollback, charge, payout, or token minting).
    - Accurate MCP `readOnlyHint` annotations across every read-only tool.
    - Progressive disclosure via `tools_catalog` so agents can browse grouped capabilities cleanly.
@@ -98,6 +98,13 @@ function resolveSiteId(db: DB, p: Principal, explicitSiteId: unknown): string {
   throw invalid("multiple sites found; pass site_id explicitly (call commerce_list_sites to see your sites)");
 }
 
+function visibleTools(p: Principal) {
+  requireScope(p, "site:read");
+  return p.scopes.has("site:write")
+    ? ALL_WORKBENCH_TOOLS
+    : ALL_WORKBENCH_TOOLS.filter(t => commerceToolScope(t.name) === "site:read");
+}
+
 export function buildCommerceMcpServer(
   db: DB,
   authz: string,
@@ -137,7 +144,7 @@ export function buildCommerceMcpServer(
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
       ...metaTools,
-      ...ALL_WORKBENCH_TOOLS.map((t) => ({
+      ...visibleTools(getPrincipal()).map((t) => ({
         name: wireToolName(t.name),
         description: t.description,
         inputSchema: schemaWithSiteId(t) as any,
@@ -163,7 +170,8 @@ export function buildCommerceMcpServer(
       if (name === "tools_catalog") {
         const filter = typeof rawArgs.group === "string" ? rawArgs.group.trim().toLowerCase() : "";
         const groups: Record<string, Array<{ name: string; read_only: boolean; summary: string }>> = {};
-        for (const t of ALL_WORKBENCH_TOOLS) {
+        const tools = visibleTools(p);
+        for (const t of tools) {
           const g = groupOf(t.name);
           if (filter && g !== filter) continue;
           (groups[g] ??= []).push({
@@ -172,11 +180,11 @@ export function buildCommerceMcpServer(
             summary: t.description.slice(0, 140),
           });
         }
-        const result = { schema: "isymarket.tools-catalog/v1", groups, total: ALL_WORKBENCH_TOOLS.length };
+        const result = { schema: "isymarket.tools-catalog/v1", groups, total: tools.length };
         return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: false };
       }
 
-      requireScope(p, "site:write");
+      requireScope(p, commerceToolScope(name));
       const { site_id, ...toolArgs } = rawArgs;
       const siteId = resolveSiteId(db, p, site_id);
       const result = await callTool(db, authz, siteId, name, toolArgs, capabilities);

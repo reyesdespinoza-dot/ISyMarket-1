@@ -1,0 +1,19 @@
+{
+  "framework": null,
+  "buildCommand": null,
+  "installCommand": null,
+  "outputDirectory": ".",
+  "rewrites": [
+    {"source":"/menu.json","destination":"https://isymarket-permanente.danielbaanksyy.workers.dev/menu.json"},
+    {"source":"/pedido","destination":"https://isymarket-permanente.danielbaanksyy.workers.dev/pedido"}
+  ],
+  "headers": [
+    {"source":"/(.*)","headers":[
+      {"key":"Cache-Control","value":"no-store"},
+      {"key":"Content-Security-Policy","value":"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"},
+      {"key":"X-Robots-Tag","value":"noindex, nofollow"},
+      {"key":"X-Content-Type-Options","value":"nosniff"},
+      {"key":"Referrer-Policy","value":"no-referrer"}
+    ]}
+  ]
+}

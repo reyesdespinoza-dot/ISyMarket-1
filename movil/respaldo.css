@@ -1,0 +1,12 @@
+.copy{color:#123d35;text-align:left;overflow-wrap:anywhere}
+.copy h2{font:700 26px Fraunces,serif;margin:14px 0 6px}
+.copy h3{font:700 20px Fraunces,serif;margin:24px 0 8px}
+.copy p,.copy small,.copy .note{margin:5px 0 12px;font-size:14px;line-height:1.45;color:#496960;text-align:left}
+.copy .note{background:#eff6f0;border-radius:12px;padding:10px}
+.copy details,.copyRow{border-top:1px solid #dae5dd;font-size:15px;padding:12px 0}
+.copy summary{cursor:pointer;color:#064f43}
+.copy details[open] summary{margin-bottom:9px}
+.copyRow{display:flex;align-items:center;gap:12px}
+.copyRow span{flex:1}
+.copyRow .photo{flex:none;display:grid;place-items:center;width:44px;height:44px;object-fit:cover;border-radius:12px;color:#664426;background:#ffedcf}
+.copyRow .photo svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7}

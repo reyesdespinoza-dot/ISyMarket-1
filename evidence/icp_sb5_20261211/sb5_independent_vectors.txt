@@ -1,0 +1,9 @@
+OK RFC 8032 §7.1 TEST 1
+OK RFC 8032 §7.1 TEST 2
+OK RFC 8032 §7.1 TEST 3
+OK flow grant: signing_input_matches=True sig_valid=True verifies_under_other_domain=False
+OK flow submit: signing_input_matches=True sig_valid=True verifies_under_other_domain=False
+OK submit request_digest recomputed
+OK flow receipt: signing_input_matches=True sig_valid=True verifies_under_other_domain=False
+nested grant == grant vector: True
+ok=7 bad=0

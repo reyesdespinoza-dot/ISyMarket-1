@@ -473,3 +473,104 @@ test("store page routes serve the market's own page with the strict CSP", async 
 });
 
 export type { Client };
+
+test("LINK rejects card fields without echo, accepts only the outstanding balance from a buyer and preserves merchant abonos", async () => {
+  const env = setup();
+  const s = await store(env);
+  const o = await order(env, s.slug);
+  const path = `/v1/orders/${o.id}/pay`;
+  for (const extra of [{ cvv: "private_marker" }, { card: { number: "private_marker" } }, { amount_cents: 100 }]) {
+    const r = await buyerCall(env, "POST", path, o.token, { method: "LINK", ...extra });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.json)).not.toContain("private_marker");
+  }
+  expect(env.pey.links.size).toBe(0);
+  expect(env.h.db.query("SELECT 1 FROM events WHERE data LIKE '%private_marker%'").get()).toBeNull();
+  const abono = await s.merchant.call("POST", path, { method: "LINK", amount_cents: 2500 });
+  expect(abono.json.payment.amount_cents).toBe(2500);
+  expect(env.pey.links.size).toBe(1);
+});
+
+test("LINK rejection retries are bounded, audited once and never disable QR", async () => {
+  const env = setup();
+  const s = await store(env);
+  const o = await order(env, s.slug);
+  const path = `/v1/orders/${o.id}/pay`;
+  const charge = (method: string) => buyerCall(env, "POST", path, o.token, { method });
+  for (let i = 0; i < 3; i++) {
+    env.pey.failNext = "REJECTED";
+    expect((await charge("LINK")).status).toBe(502);
+  }
+  for (let i = 0; i < 2; i++) {
+    const r = await charge("LINK");
+    expect(r.status).toBe(429);
+    expect(r.json.error.code).toBe("LINK_LIMITED");
+  }
+  expect(env.pey.links.size).toBe(0);
+  expect(env.h.db.query("SELECT COUNT(*) AS n FROM order_payments").get()).toEqual({ n: 3 });
+  expect(env.h.db.query("SELECT COUNT(*) AS n FROM events WHERE type='payment.link_limited'").get()).toEqual({ n: 1 });
+  expect((await charge("QR")).json.payment.method).toBe("QR");
+  expect(verifyChain(env.h.db).ok).toBe(true);
+});
+
+test("LINK reservations share a sliding store budget, including simultaneous orders, and preserve idempotency", async () => {
+  const env = setup();
+  const s = await store(env, { publish: false });
+  const ids: string[] = [];
+  for (let i = 0; i < 13; i++) {
+    const r = await s.merchant.call("POST", `/v1/sites/${s.siteId}/pos-orders`, { amount_cents: 7500 });
+    ids.push(r.json.order.id);
+  }
+  const issue = (id: string) => s.merchant.call("POST", `/v1/orders/${id}/pay`, { method: "LINK" });
+  const results = await Promise.all(ids.map(issue));
+  expect(results.filter(r => r.status === 201)).toHaveLength(12);
+  const blocked = ids[results.findIndex(r => r.status === 429)]!;
+  expect(blocked).toBeTruthy();
+  const active = ids[results.findIndex(r => r.status === 201)]!;
+  expect((await issue(active)).status).toBe(201);
+  expect(env.pey.links.size).toBe(12);
+  env.h.db.query("UPDATE order_payments SET created_at = ?").run(new Date(Date.now() - 61_000).toISOString());
+  expect((await issue(blocked)).status).toBe(201);
+  expect(env.pey.links.size).toBe(13);
+});
+
+test("pausing LINK keeps existing settlements and CoDi available, rejects incomplete provider evidence", async () => {
+  const env = setup();
+  const s = await store(env);
+  const o = await order(env, s.slug);
+  const second = await order(env, s.slug);
+  const path = `/v1/orders/${o.id}`;
+  const initial = await buyerCall(env, "POST", path + "/pay", o.token, { method: "LINK" });
+  expect(initial.status).toBe(201);
+  env.cfg.pauseNewLinks = true;
+  const nextPath = `/v1/orders/${second.id}/pay`;
+  expect((await buyerCall(env, "POST", nextPath, second.token, { method: "LINK" })).status).toBe(503);
+  expect((await buyerCall(env, "POST", nextPath, second.token, { method: "QR" })).status).toBe(201);
+  expect(env.pey.links.size).toBe(1);
+  const id = [...env.pey.links.keys()][0]!;
+  const event = env.pey.payLink(id, SECRET);
+  const get = env.pey.getPaymentLink.bind(env.pey);
+  const tx = [...env.pey.txs.values()][0]!;
+  const refresh = () => buyerCall(env, "POST", path + "/refresh", o.token, {});
+  env.pey.getPaymentLink = async key => ({ ...(await get(key))!, clientReferenceId: "other" });
+  const response = await env.h.app(new Request("http://t/v1/webhooks/pey", { method: "POST", headers: event.headers, body: event.body }));
+  expect((await response.json() as any).outcome).toBe("REJECTED");
+  for (const change of [{ id: "other" }, { status: "PARTIAL" as const }, { remainingAmount: 1 }, { amount: 10 }, { isMultiplePayments: true }]) {
+    env.pey.getPaymentLink = async key => ({ ...(await get(key))!, ...change });
+    expect((await refresh()).json.status).toBe("OPEN");
+  }
+  env.pey.getPaymentLink = get;
+  const original = env.pey.getTransaction.bind(env.pey);
+  for (const change of [{ id: "other" }, { currency: undefined }, { payableId: "other" }, { paymentMethod: undefined }, { amount: 0 }]) {
+    env.pey.getTransaction = async () => ({ ...tx, ...change });
+    expect((await refresh()).json.status).toBe("OPEN");
+  }
+  expect((await buyerCall(env, "GET", path + "/receipt", o.token)).status).toBe(409);
+  env.pey.getTransaction = original;
+  tx.amount += 2.50; // Provider fee does not inflate the posted sale.
+  tx.amountBreakdown!.fee = 2.50;
+  expect((await refresh()).json.status).toBe("PAID");
+  expect((await refresh()).json.paid_cents).toBe(11000);
+  expect(env.h.db.query("SELECT COUNT(*) AS n FROM order_transactions").get()).toEqual({ n: 1 });
+  expect(verifyChain(env.h.db).ok).toBe(true);
+});

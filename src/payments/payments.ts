@@ -9,6 +9,7 @@ import { payoutKycForProvider, provePayoutOwnership, resolvePayoutEligibility, t
 import { mxnToCents, PeyError, type PeyClient, type PeyTransaction } from "./pey_client";
 import { verifyStandardWebhook, WebhookVerificationError } from "./standard_webhooks";
 import { handleCommerceEvent } from "../commerce/orders";
+import { validateChargeFields } from "./link_guard";
 
 /*
  Real-payment flow (docs/PAYMENTS.md, ADR-0002). Nobody's word confirms a payment: only a webhook
@@ -31,6 +32,7 @@ import { handleCommerceEvent } from "../commerce/orders";
 export type PaymentsMode = PayoutMode;
 
 export interface PaymentsConfig extends PayoutPolicyConfig {
+  pauseNewLinks?: boolean;
   client: PeyClient | null;
   webhookSecret: string;
   qrExpirationS: number;
@@ -81,6 +83,7 @@ function expireChecked(db: DB, pay: Record<string, any>, checkedAt: string) {
 /** Buyer asks to pay an ACCEPTED contract. Returns the existing open request instead of making a second QR. */
 export async function requestPayment(db: DB, cfg: PaymentsConfig, p: Principal, contractId: string, body: Record<string, unknown>) {
   requireScope(p, "payment:write");
+  validateChargeFields(body, "contract");
   const client = requireEnabled(cfg);
   const method = oneOf(body, "method", ["QR", "PN"] as const, "QR");
   const phone = method === "PN" ? str(body, "phone_number", { min: 10, max: 10 }) : "";

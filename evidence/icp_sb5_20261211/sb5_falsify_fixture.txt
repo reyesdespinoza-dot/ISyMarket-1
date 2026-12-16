@@ -1,0 +1,16 @@
+bun test v1.4.2 (744846f84)
+
+tests/sb5_audit.test.ts:
+SB5OBS race_cancel_during_prepare {"stateAfterCancel":"CANCELLED","receipts":1,"backend_log":["prepare fake-1 job-4b5779b882a87cdff75f1d92 tenant=buyer-a","run fake-1"],"backend_still_holds":["fake-1"],"provider_orphans":[]}
+SB5OBS race_expire_during_prepare {"backend_log":["prepare fake-1 job-4b5779b882a87cdff75f1d92 tenant=buyer-a","run fake-1"],"backend_still_holds":["fake-1"],"orphans":[]}
+SB5OBS revoke_foreign_issuer {"revoke":{"ok":true},"submit":{"ok":false,"reason":"grant_revoked"}}
+SB5OBS grant_id_collision {"sB":{"ok":true,"job_id":"job-994b1d486de1b56f717f803c","state":"QUEUED","replayed":false},"sA":{"ok":false,"reason":"grant_already_used"}}
+SB5OBS revoke_running {"state":"SUCCEEDED","cost":150}
+SB5OBS object_input_accepted {"ok":true,"job_id":"job-4b5779b882a87cdff75f1d92","state":"QUEUED","replayed":false}
+
+ 6 pass
+ 5 skip
+ 0 fail
+ 13 expect() calls
+Ran 11 tests across 1 file. [526.00ms]
+rc=0

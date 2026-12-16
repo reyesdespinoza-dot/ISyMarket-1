@@ -6,6 +6,7 @@ import { actsForProvider } from "../market/catalog";
 import { mxnToCents, PeyError, type PeyClient, type PeyTransaction } from "../payments/pey_client";
 import type { PaymentsConfig } from "../payments/payments";
 import { resolvePayoutEligibility } from "../payments/payout_policy";
+import { limitNewLinkInTx, matchesPaidLink, requireNewLinksEnabled, validateChargeFields } from "../payments/link_guard";
 import { publishedSnapshot } from "./sites";
 import { pushSiteNotificationInTx, resolveSiteNotificationInTx } from "./notifications";
 import type { ProductVariantGroup, ShippingSpec } from "./sitegen";
@@ -566,6 +567,7 @@ export interface CommerceUrls {
 /** Ask pey for a charge on an OPEN order. One open charge per order; a second call returns it. */
 export async function payOrder(db: DB, cfg: PaymentsConfig, urls: CommerceUrls, orderId: string, who: { token?: string | null; principal?: Principal | null }, body: Record<string, unknown>) {
   const client = requireClient(cfg);
+  validateChargeFields(body, "order");
   const method = body.method === undefined ? "QR" : body.method;
   if (method !== "QR" && method !== "PN" && method !== "LINK") throw invalid("method must be QR, PN or LINK");
   const phone = method === "PN" ? String(body.phone_number ?? "") : "";
@@ -608,6 +610,13 @@ export async function payOrder(db: DB, cfg: PaymentsConfig, urls: CommerceUrls, 
     if (method === "LINK" && route.route !== "OWN_ACCOUNT") {
       throw conflict("pey payment links cannot target the store's own account; card payments are only available when the store is the pey account holder", "LINK_NOT_ELIGIBLE");
     }
+    if (method === "LINK") {
+      requireNewLinksEnabled(cfg.pauseNewLinks);
+      if (role !== "MERCHANT" && requestedAmount !== remaining) {
+        throw invalid("El enlace del comprador debe cubrir el saldo pendiente. Pide al comercio que prepare un abono.");
+      }
+      if (limitNewLinkInTx(db, o.site_id, orderId, Date.now())) return { limited: true };
+    }
     const id = newId("opy");
     const n = (db.query("SELECT COUNT(*) AS n FROM order_payments").get() as { n: number }).n + 1;
     const numRef = String(5_000_000 + (n % 5_000_000));
@@ -636,6 +645,7 @@ export async function payOrder(db: DB, cfg: PaymentsConfig, urls: CommerceUrls, 
 
   if ("closed" in created) throw conflict(`order is ${created.closed}`, created.closed === "PAID" ? "ALREADY_PAID" : "INVALID_STATE");
   if ("blocked" in created) throw conflict("el comprador debe aceptar el tiempo de preparación antes de que exista un cobro", "NEGOTIATION_REQUIRED");
+  if ("limited" in created) throw new MarketError(429, "LINK_LIMITED", "Enlace temporalmente no disponible. Puedes elegir CoDi.");
   if ("existing" in created) return getOrder(db, orderId, who);
 
   const metadata = { order_payment_id: created.id, order_id: orderId };
@@ -677,7 +687,8 @@ export async function payOrder(db: DB, cfg: PaymentsConfig, urls: CommerceUrls, 
       }
       appendEvent(db, { actor: "system", type: `order.payment_${st.toLowerCase()}`, entity: "order", entityId: orderId, data: { order_payment_id: created.id, kind: pe.kind } });
     }).immediate();
-    if (st === "FAILED") throw new MarketError(502, "PEY_REJECTED", `pey refused the charge: ${pe.message}`);
+    if (st === "FAILED") throw new MarketError(502, "PEY_REJECTED",
+      method === "LINK" ? "Pey no pudo crear el enlace de pago." : `pey refused the charge: ${pe.message}`);
   }
   return getOrder(db, orderId, who);
 }
@@ -702,8 +713,9 @@ async function inspectOrderTransaction(client: PeyClient, req: Record<string, an
   let bound = true;
   if (tx && req.method === "QR") bound = (await client.listQrTransactions(recoveredProviderId ?? req.pey_qr_id)).some((t) => t.id === transactionId);
   if (tx && req.method === "LINK") {
-    const link = await client.getPaymentLink(recoveredProviderId ?? req.pey_link_id);
-    bound = !!link && (link.transactions ?? []).some((t) => t.transactionId === transactionId);
+    const linkId = recoveredProviderId ?? req.pey_link_id;
+    const link = await client.getPaymentLink(linkId);
+    bound = matchesPaidLink(link, linkId, req.id, req.amount_cents, tx, transactionId);
   }
   return { transactionId, tx, bound };
 }
@@ -725,18 +737,19 @@ function applyOrderTransaction(db: DB, orderPaymentId: string, evidence: OrderTr
     return "PENDING";
   }
   const method = cur.method as keyof typeof EXPECTED_TYPE;
-  const paidCents = mxnToCents(tx.amountBreakdown?.base ?? tx.amount);
   const problems: string[] = [];
+  if (tx.id !== transactionId) problems.push("transaction id mismatch");
   if (method !== "LINK" && tx.paymentMethod && tx.paymentMethod !== "CODI") problems.push(`paymentMethod ${tx.paymentMethod}`);
   if (method === "LINK" && tx.paymentMethod && tx.paymentMethod !== "CODI" && tx.paymentMethod !== "CARD") problems.push(`paymentMethod ${tx.paymentMethod}`);
   if (tx.payableType && tx.payableType !== EXPECTED_TYPE[method]) problems.push(`payableType ${tx.payableType}`);
   if (tx.currency && tx.currency !== "MXN") problems.push(`currency ${tx.currency}`);
-  if (!bound) problems.push(`transaction is not listed under our ${method}`);
+  if (!bound) problems.push(`inconsistent ${method} settlement evidence`);
   if (method === "PN" && cur.pey_transaction_id !== transactionId) problems.push("transaction is not our push notification");
   if (problems.length) {
     anomaly(db, orderPaymentId, "TRANSACTION_MISMATCH", problems.join("; "));
     return "REJECTED";
   }
+  const paidCents = mxnToCents(tx.amountBreakdown?.base ?? tx.amount);
   const now = nowIso();
   const ord = db
     .query(

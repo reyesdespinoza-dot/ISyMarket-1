@@ -1,0 +1,13 @@
+date=2026-12-11T11:18:26-06:00 loadavg=1.62 1.51 0.86 2/1897 53797 head=7f9b3e9d561ac189e362771fe41b09bcbdc2bf9e (+ uncommitted SB2 changes)
+$ ICP_SB2=1 ICP_SB2_LOG=evidence/icp_sb2_20261211/sb2_observations.json bun test tests/icp_sb2_hostile.test.ts
+bun test v1.4.2 (744846f84)
+
+ 10 pass
+ 0 fail
+ 56 expect() calls
+Ran 10 tests across 1 file. [18.02s]
+rc=0
+$ leftovers: units
+$ leftovers: dirs
+$ leftovers: qemu processes
+none

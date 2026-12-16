@@ -95,8 +95,11 @@ try {
   assert.equal(doc.tokens["color-bg"], "#faf7f2");
   await picture("modo-facil");
 
+  const chooser = p.waitForEvent("filechooser");
+  await p.getByRole("button", { name: /^Foto de portada:/ }).click();
+  await (await chooser).setFiles(join(import.meta.dir, "../src/web/codi-logo-oficial.png"));
   const upload = patched();
-  await p.locator('input[type="file"]').nth(1).setInputFiles(join(import.meta.dir, "../src/web/codi-logo-oficial.png"));
+  await p.getByRole("button", { name: "Guardar recorte", exact: true }).click();
   const updated = await upload;
   assert.equal(updated.status(), 201);
   const hero = (document: { root: { children: Array<{ id: string; props: { image_url: string } }> } }) =>
@@ -107,7 +110,7 @@ try {
   await p.locator("#next-btn").click();
   await frame.locator("figure.cover img").waitFor();
   const removed = patched();
-  await p.getByRole("button", { name: "Quitar", exact: true }).click();
+  await p.getByRole("button", { name: "Quitar portada", exact: true }).click();
   assert.equal(hero((await (await removed).json()).document).image_url, "");
   await frame.locator(".print-cover").waitFor();
   console.log("OK saved palette, custom cover upload and restore illustration");

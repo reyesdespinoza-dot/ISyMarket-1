@@ -1,0 +1,189 @@
+{
+  "n": 10,
+  "loadavg": "2.62 2.43 2.37 3/2539 672461",
+  "guest_manifest": [
+    "b9bf9d1463a63a53512e473f3589e66097eb6d40981d6059af231b6ef251a3b9  vmlinuz",
+    "f9ebfa51adf95438d6aa6c854698118176fde0a39982bcf8d315c82300e64199  initramfs.cpio.gz",
+    "d14e21e883823ff853f0a188370f9e83393199741f996bf421f5b2b870ee992d  initramfs-hostile.cpio.gz",
+    "7abe2cbea8e7e6db8ced62cfe9917a8f2e781b8aeb83d5d08d0cfc298e4cc014  dl/linux-image-7.0.0-44-generic_7.0.0-44.44~24.04.1_amd64.deb"
+  ],
+  "receipts": [
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED"
+  ],
+  "leftovers": [],
+  "summary": {
+    "boot_ms": {
+      "p50": 757,
+      "p95": 901
+    },
+    "run_ms": {
+      "p50": 4,
+      "p95": 11
+    },
+    "cleanup_ms": {
+      "p50": 86,
+      "p95": 105
+    },
+    "qemu_vmhwm_kb": {
+      "p50": 198108,
+      "p95": 201572
+    }
+  },
+  "job_wall_ms": {
+    "p50": 844,
+    "p95": 1000,
+    "raw": [
+      859,
+      891,
+      1000,
+      925,
+      844,
+      870,
+      800,
+      804,
+      815,
+      833
+    ]
+  },
+  "raw": [
+    {
+      "handle": "icp-672037-1-job-7ff0d2420b3ffb5d8d0f8b8f",
+      "qemu_pid": 672047,
+      "boot_ms": 765,
+      "guest_report": "ICP1 READY job-7ff0d2420b3ffb5d8d0f8b8f net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 4,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 198140,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 88
+    },
+    {
+      "handle": "icp-672037-2-job-4b5779b882a87cdff75f1d92",
+      "qemu_pid": 672104,
+      "boot_ms": 804,
+      "guest_report": "ICP1 READY job-4b5779b882a87cdff75f1d92 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 3,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 196640,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 83
+    },
+    {
+      "handle": "icp-672037-3-job-02fc98230cca7d3c89f9d2f8",
+      "qemu_pid": 672132,
+      "boot_ms": 901,
+      "guest_report": "ICP1 READY job-02fc98230cca7d3c89f9d2f8 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 4,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 201572,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 95
+    },
+    {
+      "handle": "icp-672037-4-job-b21213f7da4810caf30ab08d",
+      "qemu_pid": 672183,
+      "boot_ms": 825,
+      "guest_report": "ICP1 READY job-b21213f7da4810caf30ab08d net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 8,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 198004,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 91
+    },
+    {
+      "handle": "icp-672037-5-job-5f91e409f1fe10b2c5c902f0",
+      "qemu_pid": 672219,
+      "boot_ms": 769,
+      "guest_report": "ICP1 READY job-5f91e409f1fe10b2c5c902f0 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 3,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 198108,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 72
+    },
+    {
+      "handle": "icp-672037-6-job-1483011e3767027efb2c3fc8",
+      "qemu_pid": 672251,
+      "boot_ms": 757,
+      "guest_report": "ICP1 READY job-1483011e3767027efb2c3fc8 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 11,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 194272,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 102
+    },
+    {
+      "handle": "icp-672037-7-job-2f3bdca34c593efd172c77e5",
+      "qemu_pid": 672329,
+      "boot_ms": 717,
+      "guest_report": "ICP1 READY job-2f3bdca34c593efd172c77e5 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 3,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 197976,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 79
+    },
+    {
+      "handle": "icp-672037-8-job-77d92764c28dc2f81036fa40",
+      "qemu_pid": 672360,
+      "boot_ms": 719,
+      "guest_report": "ICP1 READY job-77d92764c28dc2f81036fa40 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 5,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 200124,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 79
+    },
+    {
+      "handle": "icp-672037-9-job-1b2d3937b6d3e564f7cc84f4",
+      "qemu_pid": 672375,
+      "boot_ms": 726,
+      "guest_report": "ICP1 READY job-1b2d3937b6d3e564f7cc84f4 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 3,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 198524,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 86
+    },
+    {
+      "handle": "icp-672037-10-job-8df3d95bd4a46b3587e47e4e",
+      "qemu_pid": 672428,
+      "boot_ms": 719,
+      "guest_report": "ICP1 READY job-8df3d95bd4a46b3587e47e4e net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 8,
+      "exited_before_kill": false,
+      "qemu_vmhwm_kb": 198212,
+      "scope_result": "success",
+      "exit_code": 0,
+      "exit_signal": null,
+      "cleanup_ms": 105
+    }
+  ]
+}

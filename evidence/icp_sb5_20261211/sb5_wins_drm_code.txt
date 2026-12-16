@@ -1,0 +1,9 @@
+# WINS commit pinned by SB4: a0e77650e729081b789fd755c7b8ebf4ff863059
+## source lines at the pinned commit:
+3688:                std.debug.print("[WINS:SteamDRM] Recognized steamdrm.dll in FlushInstructionCache at 0x{x}!\n", .{@intFromPtr(p)});
+3691:                std.debug.print("  [WINS:SteamDRM] Patched RSA ticket gate to direct AES in-RAM decryption!\n", .{});
+3889:// Steam API Shims (DRM Bypass & Client Verification)
+## strings in the winrun32 binary packed into initramfs-personality (sha256 88ac3352...):
+1
+  [WINS:SteamDRM] Patched RSA ticket gate to direct AES in-RAM decryption!
+[WINS:SteamDRM] Recognized steamdrm.dll in FlushInstructionCache at 0x!

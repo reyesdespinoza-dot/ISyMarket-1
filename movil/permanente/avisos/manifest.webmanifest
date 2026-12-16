@@ -1,0 +1,22 @@
+{
+  "id": "/avisos/",
+  "name": "ISyMarket Avisos",
+  "short_name": "Avisos",
+  "scope": "/avisos/",
+  "start_url": "/avisos/",
+  "theme_color": "#073e35",
+  "background_color": "#fcfaf6",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "./icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}

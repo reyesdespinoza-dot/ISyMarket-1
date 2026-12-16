@@ -1,0 +1,15 @@
+bun test v1.4.2 (744846f84)
+
+tests/sb5_audit.test.ts:
+SB5OBS broker_bypassed_by_guest_ok {"state":"SUCCEEDED","cost_minor":150,"input_tokens":0,"output_tokens":0,"runtime_calls":0,"output":"texto del comprador"}
+SB5OBS receipt_tokens_from_guest {"state":"SUCCEEDED","input_tokens":9007199254740991,"output_tokens":1}
+SB5OBS receipt_missing_on_overflow {"state":"SUCCEEDED","receipt":{"ok":false,"reason":"not_terminal"},"receipts_logged":0,"reconcile":[]}
+SB5OBS guest_view "cmdline=console=ttyS0 panic=-1 quiet max_loop=0 icp.job=job-4b5779b882a87cdff75f1d92 icp.model=fake-tiny-1 icp.mode=sees|fw_cfg=|fw_cfg_files=|dmi=sys_vendor=QEMU;product_name=Standard PC (Q35 + ICH9, 2009);product_version=pc-q35-8.2;board_name=;bios_vendor=SeaBIOS;bios_version=1.16.3-debian-1.16.3-2;chassis_vendor=QEMU;product_serial=;product_uuid=;|cpu= AMD Ryzen 5 8645HS w/ Radeon 760M Graphics|cpu_flags=124|hypervisor_flag=1|ports=hvc0,hvc1,hvc2,hvc3,hvc4,hvc5,hvc6,hvc7,ttyS0,ttyS1,ttyS10,ttyS11,ttyS12,ttyS13,ttyS14,ttyS15,ttyS16,ttyS17,ttyS18,ttyS19,ttyS2,ttyS20,ttyS21,ttyS22,ttyS23,ttyS24,ttyS25,ttyS26,ttyS27,ttyS28,ttyS29,ttyS3,ttyS30,ttyS31,ttyS4,ttyS5,ttyS6,ttyS7,ttyS8,ttyS9,vport0p0,|virtio_ports=vport0p0,|dmesg_home_hits=0|cmdline_home=0"
+SB5OBS real_cancel_during_boot {"cancel_state":"CANCELLED","procsAtCancel":0,"held":["icp-652831-1-job-4b5779b882a87cdff75f1d92"],"procsAfter":0,"unitsAfter":"active","orphans_reported":[],"metrics":[]}
+
+ 5 pass
+ 6 filtered out
+ 0 fail
+ 14 expect() calls
+Ran 5 tests across 1 file. [3.79s]
+rc=0

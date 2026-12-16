@@ -1,0 +1,42 @@
+#!/bin/busybox sh
+# SB4 personality guest agent (PID 1). EXPERIMENTAL. Typed operation only: GEN. No shell on any channel.
+# icp.personality (set by the supervisor/operator, never by the buyer) picks ONE fixed program:
+#   linux-minimal -> /opt/probe/apiprobe-linux            (baseline)
+#   win-compat    -> /opt/wins/winrun32 --run apiprobe32.exe   (WINS PE loader; a personality, NOT a boundary)
+# The GEN input is ignored except for framing: the buyer cannot choose what runs.
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+arg() { sed -n "s/.*$1=\([A-Za-z0-9._:-]*\).*/\1/p" /proc/cmdline; }
+JOB=$(arg icp.job); P=$(arg icp.personality)
+case "$P" in linux-minimal|win-compat) ;; *) P=none;; esac
+NETS=$(ls /sys/class/net | tr '\n' ',')
+BLK=$(ls /sys/block | tr '\n' ',')
+CH=/dev/hvc0
+i=0; while [ ! -c $CH ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+exec 3<>$CH
+stty raw -echo -onlcr <&3 2>/dev/null || stty -F $CH raw -echo -onlcr
+echo "ICP1 READY $JOB net=${NETS:-none} blk=${BLK:-none} kernel=$(uname -r) personality=$P" >&3
+while read -r magic op job maxout b64 <&3; do
+  if [ "$magic" != ICP1 ] || [ "$op" != GEN ] || [ "$job" != "$JOB" ]; then
+    echo "ICP1 ERR $JOB bad_request" >&3; continue
+  fi
+  case "$maxout" in ''|*[!0-9]*) echo "ICP1 ERR $JOB bad_request" >&3; continue;; esac
+  mkdir -p /tmp/job && cd /tmp/job
+  t0=$(cut -d' ' -f1 /proc/uptime)
+  case "$P" in
+    linux-minimal) TMPDIR=/tmp/job timeout 20 /opt/probe/apiprobe-linux >/tmp/out 2>/tmp/err; rc=$? ;;
+    win-compat) cp /opt/probe/apiprobe32.exe /tmp/job/ && TMP=/tmp/job timeout 20 /opt/wins/winrun32 --run /tmp/job/apiprobe32.exe >/tmp/out 2>/tmp/err; rc=$? ;;
+    *) echo "ICP1 ERR $JOB no_personality" >&3; continue ;;
+  esac
+  t1=$(cut -d' ' -f1 /proc/uptime)
+  res=$(grep '^{"probe":"apiprobe/v0"' /tmp/out | tail -1)
+  [ -n "$res" ] || res=null
+  left=$(ls -A /tmp/job | grep -v '^apiprobe32.exe$' | wc -l)
+  memkb=$(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo)
+  out="{\"personality\":\"$P\",\"rc\":$rc,\"t0\":\"$t0\",\"t1\":\"$t1\",\"leftover_files\":$left,\"guest_cpus\":$(nproc),\"guest_memtotal_kb\":$memkb,\"stderr_lines\":$(wc -l </tmp/err),\"result\":$res}"
+  cd / && rm -rf /tmp/job /tmp/out /tmp/err
+  echo "ICP1 OK $JOB 0 0 $(printf '%s' "$out" | base64 -w0)" >&3
+done
+poweroff -f

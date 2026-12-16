@@ -768,16 +768,25 @@ for (const t of ALL_WORKBENCH_TOOLS) {
 }
 export const canonicalToolName = (name: string) => WIRE_TO_CANONICAL.get(name) ?? name;
 
+// A hint that a tool is read-only is not a permission. Only these local business
+// queries are delegated by site:read. New tools default to the existing editor gate.
+const BUSINESS_QUERIES = new Set([
+  "catalog.list", "catalog.get", "catalog.search", "inventory.list_low_stock", "accounting.summary",
+]);
+export function commerceToolScope(name: string) {
+  return BUSINESS_QUERIES.has(canonicalToolName(name)) ? "site:read" : "site:write";
+}
+
 /** Run one tool call as the session's agent token. Errors come back as data, never as internals. Audit-logged. */
 export async function callTool(db: DB, authz: string, siteId: string, name: string, args: unknown, capabilities?: DeploymentCapabilities, context?: ToolContext) {
   const tool = ALL_TOOL_BY_NAME.get(name);
-  if (!tool) return { error: { code: "UNKNOWN_TOOL", message: `no tool named ${name}; available: ${ALL_WORKBENCH_TOOLS.map((t) => wireToolName(t.name)).join(", ")}` } };
+  if (!tool) return { error: { code: "UNKNOWN_TOOL", message: `no tool named ${name}` } };
   if (!args || typeof args !== "object" || Array.isArray(args)) return { error: { code: "BAD_ARGUMENTS", message: "arguments must be a JSON object" } };
   let actor = "unauthenticated";
   try {
     const p = authenticate(db, authz); // re-checked on every call: revocation and expiry apply mid-session
     actor = p.userId;
-    requireScope(p, "site:write");
+    requireScope(p, commerceToolScope(tool.name));
     const site = db.query("SELECT provider_id FROM sites WHERE id = ?").get(siteId) as { provider_id: string } | null;
     if (!site || !actsForProvider(db, p, site.provider_id)) throw notFound("site not found");
     // A read between undo and redo must not reset cycle detection. A fresh

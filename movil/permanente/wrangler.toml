@@ -1,0 +1,17 @@
+name = "isymarket-permanente"
+main = "permanente.js"
+compatibility_date = "2026-03-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+PUBLIC_HOST = "hornodemiga.netlify.app"
+DEMO_HOST = "hornodemiga.vercel.app"
+
+[[durable_objects.bindings]]
+name = "SHOP"
+class_name = "TiendaPublicada"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TiendaPublicada"]

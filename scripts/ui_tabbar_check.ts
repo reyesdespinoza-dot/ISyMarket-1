@@ -130,10 +130,11 @@ try {
 
       // ---- Mi negocio + savebar del editor ----
       await page.locator('#tabbar button[data-view="business"]').click();
-      // merchant sin pedidos: el panel de cifras siempre abre con su encabezado
-      // («Vendido en total» sólo aparece con ventas).
-      await page.getByText("Cobrado en modo prueba").waitFor();
+      await page.getByRole("group", { name: "Acciones de tu tienda" }).waitFor();
       check(`[${tag}] 1 toque a Mi negocio`, (await activeTab(page)) === "Mi negocio", await activeTab(page));
+      // Las cifras se muestran al desplegar el resumen, incluso sin pedidos.
+      await page.locator("summary", { hasText: "Resumen de ventas" }).click();
+      await page.getByText("Cobrado en modo prueba").waitFor();
       await page.screenshot({ path: join(OUT, `negocio-${width}.png`) });
       await page.getByRole("button", { name: "Abrir editor" }).click();
       await page.getByRole("tab", { name: /Catálogo/ }).click();
@@ -174,11 +175,11 @@ try {
     await dpage.locator("#cover-title").waitFor();
     const desk = await dpage.evaluate(() => ({
       tabbar: getComputedStyle(document.querySelector("#tabbar")!).display,
-      navBtns: document.querySelectorAll("nav.main button").length,
+      navViews: Array.from(document.querySelectorAll<HTMLButtonElement>("nav.main button"), b => b.dataset.view).join(","),
       padBottom: getComputedStyle(document.querySelector("main#view")!).paddingBottom,
     }));
     check("[1280px] escritorio: barra escondida (display:none)", desk.tabbar === "none", desk.tabbar);
-    check("[1280px] escritorio: menú superior íntegro (4 botones)", desk.navBtns === 4, String(desk.navBtns));
+    check("[1280px] escritorio: menú superior íntegro con servicios", desk.navViews === "market,publish,contracts,business,provider", desk.navViews);
     const pb = parseFloat(desk.padBottom);
     check("[1280px] escritorio: sin redefiniciones de padding de la barra", pb < 40, `${desk.padBottom}`);
     const ov = await overflow(dpage);

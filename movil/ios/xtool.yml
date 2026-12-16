@@ -1,0 +1,5 @@
+version: 1
+bundleID: mx.isymarket.caja.demo
+product: ISyMarket
+displayName: ISyMarket
+infoPath: Info.plist

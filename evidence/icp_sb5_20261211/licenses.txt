@@ -1,0 +1,66 @@
+## QEMU (host only, not inside images)
+158:    version 2 can be found in the file /usr/share/common-licenses/GPL-2.
+167:    License can be found in the file /usr/share/common-licenses/LGPL-2.
+## busybox-static 1:1.36.1-6ubuntu3.1 (inside every initramfs)
+Copyright: 1999-2005 Erik Andersen
+
+License:
+
+   This package is free software; you can redistribute it and/or modify
+   it under the terms of the GNU General Public License as published by
+## linux-image-7.0.0-44-generic (vmlinuz in sb1/ and sb4/)
+This package exists to take the signed version of the kernel binaries
+and insert them into packages.  The source is as per the source for
+the main kernel package.
+
+This is the Ubuntu prepackaged version of the Linux kernel.
+Linux was written by Linus Torvalds <Linus.Torvalds@cs.Helsinki.FI>
+and others.
+
+This package was put together by the Ubuntu Kernel Team, from
+sources retrieved from upstream linux git.
+The sources may be found at most Linux ftp sites, including 
+ftp://ftp.kernel.org/pub/linux/kernel/
+
+This package is currently maintained by the
+Ubuntu Kernel Team <ubuntu-kernel@lists.ubuntu.com>
+
+Linux is copyrighted by Linus Torvalds and others.
+
+   This program is free software; you can redistribute it and/or modify
+   it under the terms of the GNU General Public License as published by
+   the Free Software Foundation; version 2 dated June, 1991.
+
+   This program is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+   along with this program; if not, write to the Free Software
+   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+
+On Ubuntu Linux systems, the complete text of the GNU General
+Public License v2 can be found in `/usr/share/common-licenses/GPL-2'.
+## libc6:i386 2.39-0ubuntu8.13 (ld-linux.so.2, libc.so.6, libm.so.6 inside initramfs-personality)
+12:    License as published by the Free Software Foundation; either
+13:    version 2.1 of the License, or (at your option) any later version.
+18:    Lesser General Public License for more details.
+21:    License along with the GNU C Library; if not, write to the Free
+26:  General Public License can be found in `/usr/share/common-licenses/LGPL-2.1'.
+## Wine 9.0 (host-side oracle only, not inside images)
+57:License: LGPL-2.1+
+64:License: LGPL-2.1+
+99:License: LGPL-2.1+
+## WINS (winrun32 inside initramfs-personality)
+MIT License
+
+Copyright (c) 2026 DannyBaanks / ISyCo Labs
+sb4/WINS-LICENSE identical (but NOT inside the initramfs, see ROOTFS.sha256)
+## llama.cpp (host runtime, not inside images)
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
+## Gemma 3 1B GGUF metadata
+general.license = gemma (no license text found next to the model file; directory lists only the .gguf and two unrelated .txt)
+model file mode: -rw-rw-r-- <user>, dir mode: drwxrwxrwx

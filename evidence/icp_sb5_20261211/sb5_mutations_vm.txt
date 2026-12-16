@@ -1,0 +1,7 @@
+DETECTED cancel re-check after await removed (SB3 fix) [tests/icp_sb3_vm.test.ts -t 'buyer cancel']: rc=1 pass=0 fail=1
+    error: CANCELLED -> CANCELLED
+    (fail) SB3: guest -> broker over the job's channel (FakeRuntime) > buyer cancel while the device call runs: runtime aborted, CANCELLED, cost 0 [2104.73ms]
+SURVIVED tick re-check after await removed (SB3 fix) [tests/icp_sb3_vm.test.ts -t 'guest stuck after INFER']: rc=0 pass=1 fail=0
+DETECTED personality: unknown accepted [tests/icp_sb4_personality.test.ts -t 'unknown personality']: rc=1 pass=0 fail=1
+    error: expect(received).rejects.toThrow(expected)
+    (fail) SB4 personalities in QEMU/KVM > an unknown personality is refused before any VM starts [773.56ms]

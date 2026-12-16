@@ -4,7 +4,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AgyBackend, ClaudeCodeBackend, CodexBackend, FixtureBackend, NimBackend, parseAgySpec, sessionDone, workbenchFromEnv, type AgentBackend, type WorkbenchConfig } from "../src/agents/workbench";
+import { callTool, AgyBackend, ClaudeCodeBackend, CodexBackend, FixtureBackend, NimBackend, parseAgySpec, sessionDone, workbenchFromEnv, type AgentBackend, type WorkbenchConfig } from "../src/agents/workbench";
 import { openDb } from "../src/core/db";
 import { createApp } from "../src/api/server";
 import { harness, type Client } from "./helpers";
@@ -488,4 +488,25 @@ test("Agy denies commands before launch and a policy violation fails the session
   expect(h.db.query("SELECT COUNT(*) n FROM events WHERE type = 'agent.policy_violation'").get()).toEqual({ n: 1 });
   expect(h.db.query("SELECT COUNT(*) n FROM api_tokens WHERE label = 'workbench' AND revoked_at IS NULL").get()).toEqual({ n: 0 });
   h.db.close();
+});
+
+test("workbench checks read grants on both spellings even without the commerce MCP handler", async () => {
+  const h = harness();
+  try {
+    const a = await store(h);
+    const b = await store(h);
+    const grant = await a.u.call("POST", "/v1/tokens/agent", { provider_id: a.providerId, scopes: ["site:read"], ttl_s: 300 });
+    const run = (name: string, id = a.siteId) => callTool(h.db, "Bearer " + grant.json.token, id, name, {});
+    for (const name of ["catalog.list", "catalog_list"]) {
+      expect(await run(name)).toHaveProperty("offers");
+      expect(await run(name, b.siteId)).toMatchObject({ error: { code: "NOT_FOUND" } });
+    }
+    for (const name of ["site_update_spec", "assets.generate_image", "catalog.propose_import", "inventory_preview_adjustment"]) {
+      expect(await run(name)).toMatchObject({ error: { code: "FORBIDDEN" } });
+    }
+    await a.u.call("POST", `/v1/tokens/${grant.json.token_id}/revoke`);
+    expect(await run("catalog_list")).toMatchObject({ error: { code: "UNAUTHENTICATED" } });
+  } finally {
+    h.db.close();
+  }
 });

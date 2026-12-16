@@ -1,0 +1,10 @@
+# 2026-12-11 · host Linux 7.0.0-44-generic · bwrap bubblewrap 0.9.0 · repo HEAD dd25a0b
+$ bwrap <perfil de src/worker/sandbox.ts> prlimit --as=268435456 --nproc=1 --nofile=16 -- python3 -I -c "threading.Thread(...).start()"
+THREAD_FAIL RuntimeError can't start new thread
+rc=0
+
+$ ls /dev (dentro del mismo perfil)
+core fd full null ptmx pts random shm stderr stdin stdout tty urandom zero 
+
+$ bun -e <Ed25519 WebCrypto sign/verify>
+ED25519_OK sig_bytes=64 verify=true bun=1.4.2

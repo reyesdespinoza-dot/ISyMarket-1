@@ -1,0 +1,148 @@
+{
+  "n": 10,
+  "loadavg": "1.56 1.89 2.08 2/2595 2952640",
+  "guest_manifest": [
+    "b9bf9d1463a63a53512e473f3589e66097eb6d40981d6059af231b6ef251a3b9  vmlinuz",
+    "abfac633255064d268a72f497c74195ea53a61eac1e9ad2c1adc3b85c72e603a  initramfs.cpio.gz",
+    "7abe2cbea8e7e6db8ced62cfe9917a8f2e781b8aeb83d5d08d0cfc298e4cc014  dl/linux-image-7.0.0-44-generic_7.0.0-44.44~24.04.1_amd64.deb"
+  ],
+  "receipts": [
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED",
+    "SUCCEEDED"
+  ],
+  "leftovers": [],
+  "summary": {
+    "boot_ms": {
+      "p50": 770,
+      "p95": 914
+    },
+    "run_ms": {
+      "p50": 5,
+      "p95": 12
+    },
+    "cleanup_ms": {
+      "p50": 38,
+      "p95": 53
+    },
+    "qemu_vmhwm_kb": {
+      "p50": 197904,
+      "p95": 200372
+    }
+  },
+  "job_wall_ms": {
+    "p50": 818,
+    "p95": 970,
+    "raw": [
+      801,
+      810,
+      855,
+      785,
+      970,
+      818,
+      799,
+      827,
+      834,
+      826
+    ]
+  },
+  "raw": [
+    {
+      "handle": "icp-2952268-1-job-7ff0d2420b3ffb5d8d0f8b8f",
+      "qemu_pid": 2952278,
+      "boot_ms": 755,
+      "guest_report": "ICP1 READY job-7ff0d2420b3ffb5d8d0f8b8f net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 5,
+      "qemu_vmhwm_kb": 193888,
+      "cleanup_ms": 40
+    },
+    {
+      "handle": "icp-2952268-2-job-4b5779b882a87cdff75f1d92",
+      "qemu_pid": 2952296,
+      "boot_ms": 763,
+      "guest_report": "ICP1 READY job-4b5779b882a87cdff75f1d92 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 12,
+      "qemu_vmhwm_kb": 200372,
+      "cleanup_ms": 35
+    },
+    {
+      "handle": "icp-2952268-3-job-02fc98230cca7d3c89f9d2f8",
+      "qemu_pid": 2952359,
+      "boot_ms": 814,
+      "guest_report": "ICP1 READY job-02fc98230cca7d3c89f9d2f8 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 3,
+      "qemu_vmhwm_kb": 197856,
+      "cleanup_ms": 37
+    },
+    {
+      "handle": "icp-2952268-4-job-b21213f7da4810caf30ab08d",
+      "qemu_pid": 2952390,
+      "boot_ms": 747,
+      "guest_report": "ICP1 READY job-b21213f7da4810caf30ab08d net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 5,
+      "qemu_vmhwm_kb": 194368,
+      "cleanup_ms": 33
+    },
+    {
+      "handle": "icp-2952268-5-job-5f91e409f1fe10b2c5c902f0",
+      "qemu_pid": 2952414,
+      "boot_ms": 914,
+      "guest_report": "ICP1 READY job-5f91e409f1fe10b2c5c902f0 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 5,
+      "qemu_vmhwm_kb": 197968,
+      "cleanup_ms": 50
+    },
+    {
+      "handle": "icp-2952268-6-job-1483011e3767027efb2c3fc8",
+      "qemu_pid": 2952460,
+      "boot_ms": 774,
+      "guest_report": "ICP1 READY job-1483011e3767027efb2c3fc8 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 5,
+      "qemu_vmhwm_kb": 198244,
+      "cleanup_ms": 38
+    },
+    {
+      "handle": "icp-2952268-7-job-2f3bdca34c593efd172c77e5",
+      "qemu_pid": 2952475,
+      "boot_ms": 757,
+      "guest_report": "ICP1 READY job-2f3bdca34c593efd172c77e5 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 3,
+      "qemu_vmhwm_kb": 192208,
+      "cleanup_ms": 39
+    },
+    {
+      "handle": "icp-2952268-8-job-77d92764c28dc2f81036fa40",
+      "qemu_pid": 2952487,
+      "boot_ms": 770,
+      "guest_report": "ICP1 READY job-77d92764c28dc2f81036fa40 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 3,
+      "qemu_vmhwm_kb": 198284,
+      "cleanup_ms": 53
+    },
+    {
+      "handle": "icp-2952268-9-job-1b2d3937b6d3e564f7cc84f4",
+      "qemu_pid": 2952570,
+      "boot_ms": 790,
+      "guest_report": "ICP1 READY job-1b2d3937b6d3e564f7cc84f4 net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 3,
+      "qemu_vmhwm_kb": 197904,
+      "cleanup_ms": 40
+    },
+    {
+      "handle": "icp-2952268-10-job-8df3d95bd4a46b3587e47e4e",
+      "qemu_pid": 2952596,
+      "boot_ms": 784,
+      "guest_report": "ICP1 READY job-8df3d95bd4a46b3587e47e4e net=lo, blk=none kernel=7.0.0-44-generic",
+      "run_ms": 6,
+      "qemu_vmhwm_kb": 197988,
+      "cleanup_ms": 35
+    }
+  ]
+}

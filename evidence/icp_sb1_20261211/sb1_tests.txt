@@ -1,0 +1,11 @@
+date=2026-12-11T10:54:56-06:00 qemu=QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20) loadavg=1.56 1.88 2.07 1/2532 2952926
+$ ICP_SB1=1 bun test tests/icp_sb1_qemu.test.ts
+bun test v1.4.2 (744846f84)
+
+ 4 pass
+ 0 fail
+ 18 expect() calls
+Ran 4 tests across 1 file. [8.71s]
+rc=0
+$ systemctl --user list-units --all icp-*
+leftover_dirs=0

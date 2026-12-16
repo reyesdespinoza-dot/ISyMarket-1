@@ -698,6 +698,8 @@ CREATE TABLE IF NOT EXISTS order_payments (
 -- (each settled abono is history, not an open charge).
 CREATE UNIQUE INDEX IF NOT EXISTS order_payment_one_open ON order_payments(order_id)
   WHERE status IN ('CREATING','REQUESTED','AWAITING_BANK','UNKNOWN');
+CREATE INDEX IF NOT EXISTS recent_unsettled_links ON order_payments(created_at, order_id)
+  WHERE method = 'LINK' AND status <> 'CONFIRMED';
 CREATE TABLE IF NOT EXISTS order_transactions (
   transaction_id   TEXT PRIMARY KEY,
   order_payment_id TEXT NOT NULL REFERENCES order_payments(id),

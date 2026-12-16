@@ -1,0 +1,3 @@
+[test]
+# Evidence files are frozen records, not suites (SB5 keeps its auditor test there, with hashes).
+pathIgnorePatterns = ["evidence/**"]

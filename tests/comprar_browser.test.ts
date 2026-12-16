@@ -26,7 +26,7 @@ import { harness } from "./helpers";
 
 const SECRET = "whsec_" + Buffer.from("isymarket-test-secret-0123456789").toString("base64");
 const CHROME = process.env.CHROME || (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "/usr/bin/google-chrome");
-const OUT = process.env.COMPRAR_SHOTS_DIR || "C:/Users/despi/Documents/Codex/2026-12-09/hola-usa-isymem-para-que-seas/outputs";
+const OUT = process.env.COMPRAR_SHOTS_DIR || "data/browser/comprar";
 
 async function publishStore(h: Awaited<ReturnType<typeof harness>>, handle: string, name: string, slug: string, products: unknown[]) {
   const merchant = await h.user(handle);
@@ -96,7 +96,13 @@ test("Comprar en móvil: dos pasos, tienda vacía en ninguna lista, «Atrás» c
     expect(await chips()).toEqual(["Todo", "Diseño", "Imprenta"]);
 
     // 3) Filtrar por categoría y entrar a la tienda (página completa /tienda/<slug>).
+    // Una respuesta lenta deja visible la misma tienda mientras se actualiza la categoría.
+    await page.route("**/v1/public/stores", async route => {
+      await Bun.sleep(300);
+      await route.continue();
+    }, { times: 1 });
     await page.locator(".store-browse-chip", { hasText: "Imprenta" }).click();
+    await page.locator('.store-browse-chip[aria-pressed="true"]', { hasText: "Imprenta" }).waitFor();
     await page.locator(".store-directory-link", { hasText: "Artes Gráficas Mistral" }).waitFor();
     expect(await page.locator(".page-head p").textContent()).toContain("categoría «Imprenta»");
     await page.locator(".store-directory-link", { hasText: "Artes Gráficas Mistral" }).click();

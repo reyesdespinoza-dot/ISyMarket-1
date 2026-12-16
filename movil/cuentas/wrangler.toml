@@ -1,0 +1,20 @@
+name = "isymarket-cuentas-practica"
+main = "worker.js"
+compatibility_date = "2026-03-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+[observability]
+enabled = false
+[assets]
+directory = "./public-08"
+binding = "ASSETS"
+run_worker_first = true
+[vars]
+ORIGIN = "https://isymarket-cuentas-practica.danielbaanksyy.workers.dev"
+[[durable_objects.bindings]]
+name = "IDENTITY"
+class_name = "Cuentas"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Cuentas"]

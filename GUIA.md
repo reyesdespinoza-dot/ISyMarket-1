@@ -23,6 +23,8 @@ En **Mensajes**, pulsa **Probar ahora**. Se abre una panadería de ejemplo indep
 
 ## Comprobar tus cuentas de Linq y Pey
 
+Si necesitas pausar los enlaces de pago y conservar CoDi, consulta la [guía de protección de cobros](src/payments/GUIA.md).
+
 Son pasos opcionales. El acceso al portal con Google, si aparece, solo inicia sesión en ese portal. La API de cada proveedor requiere una credencial independiente. Usa **Verificar Linq** con la terminal del asistente. Para Pey abre [Cobros](http://127.0.0.1:18842/setup?paso=cobros) en tu servidor local. Ambos pasos son consultas de lectura. La demo sigue en simulación.
 
 - `python3 wizard linq` consulta las líneas y suscripciones de [tu panel de Linq](https://dashboard.linqapp.com/api-tooling). Puedes empezar por el [entorno de prueba](https://linqapp.com/s/sandbox). El acceso a una línea y los permisos de la [API de Linq](https://docs.linqapp.com/channel/imessage/getting-started/authentication/) dependen de tu cuenta.
@@ -208,3 +210,15 @@ bun run perf:audit
 La auditoría abre un servidor temporal en tu PC y crea una panadería de prueba en memoria. Mide la primera visita móvil al inicio, Studio, Modo Fácil, Descubre y la tienda publicada. No necesita tus cuentas ni modifica tus tiendas. Muestra la mediana de tres ejecuciones y la carpeta de informes, con `summary.json` y los reportes completos en `.lighthouseci/`. En GitHub Actions se conservan como artefacto durante siete días.
 
 Usa `PERF_RUNS=1 bun run perf:audit` para una revisión rápida. Con `CHROME` puedes indicar la ruta del navegador y con `PERF_DIR` la carpeta de informes. La prueba falla si la mediana de JavaScript transferido supera 95 000 bytes en alguna ruta. Las puntuaciones y el tiempo de carga del contenido principal generan avisos porque dependen del equipo. La primera visita puede mostrar el aviso de privacidad. Esta medición no reproduce una sesión de edición.
+
+## Probar CoDiA en modo consulta
+
+Puedes ensayar la pregunta «¿Qué me queda con dos piezas o menos?» sin conectar tu tienda real. Desde la carpeta del proyecto ejecuta lo siguiente.
+
+```bash
+bun --no-env-file test tests/mcp.test.ts -t "CoDiA commerce"
+```
+
+El ensayo abre un cliente MCP local con dos negocios de ejemplo. Comprueba que la concha aparece con dos piezas, que la otra tienda queda fuera y que el asistente pierde el acceso al revocarlo. Verás una prueba aprobada si todo funciona. Si falla, revisa la primera comprobación marcada en la terminal antes de usar datos propios.
+
+La prueba usa el protocolo del asistente sin llamar a ningún modelo ni procesar pagos. Para conectar un cliente compatible, consulta [permisos y revocación](docs/MCP.md#consulta-comercial-desde-un-cliente-mcp).

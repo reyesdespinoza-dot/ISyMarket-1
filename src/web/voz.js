@@ -623,7 +623,7 @@ export function voiceWave({ bars = 9 } = {}) {
  * El reconocimiento sólo arranca con un toque explícito (permiso) y nunca
  * mientras CoDIA esté hablando: quien escucha es la persona, no el micrófono.
  */
-export function voiceButton(target, { lang = "es-MX", append = false, wave, disabledReason = "" } = {}) {
+export function voiceButton(target, { lang = "es-MX", append = false, wave, disabledReason = "", live = null } = {}) {
   if (!REC || !target) return null;
   let rec = null;
   const btn = document.createElement("button");
@@ -641,27 +641,49 @@ export function voiceButton(target, { lang = "es-MX", append = false, wave, disa
     btn.title = disabledReason;
   }
   btn.addEventListener("click", () => {
-    if (rec) { rec.stop(); return; }
+    if (rec) {
+      try { rec.stop(); } catch { btn.cancel(); }
+      return;
+    }
     rec = new REC();
     rec.lang = lang;
-    rec.interimResults = false;
+    const current = rec;
+    const initial = String(target.value || "").trim();
+    rec.interimResults = !!live;
+    rec.maxAlternatives = 1;
     rec.continuous = false;
     rec.onresult = (e) => {
-      const said = Array.from(e.results ?? [])
-        .flatMap((r) => Array.from(r ?? []))
+      if (current !== rec) return;
+      const results = Array.from(e.results ?? []);
+      const said = results.map((r) => r[0])
         .map((alt) => String(alt?.transcript ?? "").trim())
         .filter(Boolean)
         .join(" ");
       if (!said) return;
-      target.value = append ? `${String(target.value || "").trim()} ${said}`.trim() : said;
+      target.value = append ? `${initial} ${said}`.trim() : said;
       target.dispatchEvent(new Event("input", { bubbles: true }));
+      live?.result?.(said, results.every((r) => r.isFinal));
     };
-    rec.onend = () => { rec = null; setLabel(false); wave?.setLive(false); };
-    rec.onerror = rec.onend;
+    const end = (error) => {
+      if (current !== rec) return;
+      rec = null;
+      setLabel(false);
+      wave?.setLive(false);
+      live?.end?.(error);
+    };
+    rec.onend = () => end();
+    rec.onerror = (event) => end(event.error || "network");
     setLabel(true);
     wave?.setLive(true);
-    try { rec.start(); } catch { rec = null; setLabel(false); }
+    try { live?.start?.(); rec.start(); } catch { end("unavailable"); }
   });
+  btn.cancel = () => {
+    const current = rec;
+    rec = null;
+    setLabel(false);
+    wave?.setLive(false);
+    try { current?.abort(); } catch {}
+  };
   // El elemento viaja con un ayuda para habilitarlo tras el turno de voz de CoDIA
   // (compatibilidad: quien lo usaba como botón plano sigue funcionando).
   btn.setEnabled = (on) => {

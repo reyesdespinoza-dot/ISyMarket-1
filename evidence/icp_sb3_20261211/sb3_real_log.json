@@ -1,0 +1,71 @@
+{
+  "probe": [
+    "lo,",
+    "core,fd,full,null,ptmx,pts,random,shm,stderr,stdin,stdout,tty,urandom,zero,",
+    "model=ro",
+    "0"
+  ],
+  "direct": {
+    "a": {
+      "ok": true,
+      "text": "Paris.",
+      "input_tokens": 18,
+      "output_tokens": 3,
+      "cache_hit_tokens": 0,
+      "replayed": false
+    },
+    "b": {
+      "ok": true,
+      "text": "Paris.",
+      "input_tokens": 18,
+      "output_tokens": 3,
+      "cache_hit_tokens": 0,
+      "replayed": false
+    }
+  },
+  "e2e": {
+    "state": "SUCCEEDED",
+    "out": "Paris.",
+    "wall_ms": 2081,
+    "input_tokens": 18,
+    "output_tokens": 3,
+    "vm": [
+      {
+        "handle": "icp-195053-1-job-4b5779b882a87cdff75f1d92",
+        "qemu_pid": 195717,
+        "boot_ms": 692,
+        "guest_report": "ICP1 READY job-4b5779b882a87cdff75f1d92 net=lo, blk=none kernel=7.0.0-44-generic",
+        "run_ms": 1326,
+        "exited_before_kill": false,
+        "qemu_vmhwm_kb": 199500,
+        "scope_result": "success",
+        "exit_code": 0,
+        "exit_signal": null,
+        "cleanup_ms": 63
+      }
+    ]
+  },
+  "metrics": [
+    {
+      "unit": "icp-rt-195053-1",
+      "start_ms": 1014,
+      "gen_ms": 162,
+      "result": "ok",
+      "memory_peak_bytes": 298704896
+    },
+    {
+      "unit": "icp-rt-195053-2",
+      "start_ms": 962,
+      "gen_ms": 170,
+      "result": "ok",
+      "memory_peak_bytes": 298885120
+    },
+    {
+      "unit": "icp-rt-195053-3",
+      "start_ms": 1070,
+      "gen_ms": 203,
+      "result": "ok",
+      "memory_peak_bytes": 298278912
+    }
+  ]
+}

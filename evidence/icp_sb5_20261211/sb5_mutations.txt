@@ -1,0 +1,37 @@
+DETECTED json duplicate key accepted: rc=1 pass=93 fail=2 (fail) strict parser rejects ambiguous JSON > duplicate key [1.64ms]
+DETECTED json lone surrogate accepted: rc=1 pass=94 fail=1 (fail) strict parser rejects ambiguous JSON > lone high surrogate [0.08ms]
+SURVIVED json depth limit off: rc=0 pass=95 fail=0 
+DETECTED json size checked after parse (no pre-check on bytes): rc=1 pass=94 fail=1 (fail) strict parser rejects ambiguous JSON > size limit applied to bytes before parsing [2.30ms]
+DETECTED json floats allowed: rc=1 pass=93 fail=2 (fail) strict parser rejects ambiguous JSON > float in ICP mode [0.06ms]
+DETECTED json BOM allowed: rc=1 pass=94 fail=1 (fail) strict parser rejects ambiguous JSON > BOM [0.06ms]
+DETECTED signature without domain prefix (type): rc=1 pass=92 fail=3 (fail) RFC 8032 Ed25519 via WebCrypto > domain separation: same body, different type => different signing input [3.85ms]
+DETECTED key role (types) not enforced: rc=1 pass=94 fail=1 (fail) submit is denied before any reservation > grant: signed by a buyer key [2.95ms]
+SURVIVED revoked key accepted: rc=0 pass=95 fail=0 
+DETECTED non-canonical base64url sig accepted: rc=1 pass=94 fail=1 (fail) RFC 8032 Ed25519 via WebCrypto > base64url decode is canonical-only [0.10ms]
+DETECTED schema unknown body field accepted: rc=1 pass=93 fail=2 (fail) submit is denied before any reservation > buyer cannot smuggle commands, paths or model files: unknown fields are rejected [3.23ms]
+SURVIVED schema expires<=issued accepted: rc=0 pass=95 fail=0 
+DETECTED submit input_digest not checked: rc=1 pass=94 fail=1 (fail) submit is denied before any reservation > scope limits from the grant [2.34ms]
+DETECTED submit signer!=buyer accepted: rc=1 pass=94 fail=1 (fail) submit is denied before any reservation > buyer key signing as another buyer [0.85ms]
+DETECTED grant issuer key mismatch accepted: rc=1 pass=94 fail=1 (fail) submit is denied before any reservation > grant: issuer_id does not match key owner [0.84ms]
+DETECTED grant expiry ignored: rc=1 pass=93 fail=2 (fail) submit is denied before any reservation > grant: expired [0.94ms]
+DETECTED grant lifetime cap ignored: rc=1 pass=94 fail=1 (fail) submit is denied before any reservation > grant: lifetime too long [0.86ms]
+DETECTED grant policy digest ignored: rc=1 pass=94 fail=1 (fail) submit is denied before any reservation > grant: wrong policy [0.87ms]
+DETECTED grant not bound to buyer: rc=1 pass=93 fail=2 (fail) submit is denied before any reservation > grant: for another buyer [0.71ms]
+SURVIVED grant scope (model) not compared: rc=0 pass=95 fail=0 
+DETECTED output tokens over grant accepted: rc=1 pass=94 fail=1 (fail) submit is denied before any reservation > scope limits from the grant [1.52ms]
+DETECTED input bytes over grant accepted: rc=1 pass=94 fail=1 (fail) submit is denied before any reservation > scope limits from the grant [1.57ms]
+DETECTED cost charged on FAILED: rc=1 pass=92 fail=3 (fail) idempotency, replay and single use > revoked grant: queued job never runs, new submits denied [1.54ms]
+DETECTED cost not capped by max_cost: rc=1 pass=94 fail=1 (fail) submit is denied before any reservation > grant: price above max cost [0.83ms]
+SURVIVED cancel re-check after await removed (SB3 fix): rc=0 pass=95 fail=0 
+SURVIVED tick re-check after await removed (SB3 fix): rc=0 pass=95 fail=0 
+DETECTED stale runner result committed (fence): rc=1 pass=29 fail=7 
+SURVIVED cancel replay with different body accepted: rc=0 pass=95 fail=0 
+DETECTED cancel: other tenant job allowed: rc=1 pass=94 fail=1 (fail) two buyers are isolated > B cannot read, cancel or reuse A's job or grant [3.80ms]
+DETECTED broker: input bytes over lease accepted: rc=1 pass=94 fail=1 (fail) SB3 broker: malformed input > too large [0.17ms]
+DETECTED broker: lease deadline ignored: rc=1 pass=94 fail=1 (fail) SB3 broker: lease and model > invalid lease: unknown, forged, released, expired [0.31ms]
+DETECTED broker: runtime result not validated: rc=1 pass=94 fail=1 (fail) SB3 broker: retry, replay, crash, cancel, timeout > runtime crash and garbage answers => runtime_error, nothing metered [1.03ms]
+DETECTED broker: cache evicts other tenants: rc=1 pass=94 fail=1 (fail) SB3 broker: tenant-scoped prefix/KV cache > per-tenant cap: a noisy tenant evicts only its own entries [1.17ms]
+SURVIVED broker: TTL ignored: rc=0 pass=95 fail=0 
+SURVIVED broker: inflight duplicate with other digest allowed: rc=0 pass=95 fail=0 
+SURVIVED personality: unknown accepted: rc=0 pass=95 fail=0 
+26/36 detected

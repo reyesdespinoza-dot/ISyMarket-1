@@ -5,8 +5,15 @@ import { FixturePeyClient } from "../src/payments/fixture_pey";
 import { harness } from "./helpers";
 
 for (const tracked of [false, true]) test(`el comprador recibe y acepta una propuesta en la pestaña abierta antes de pedir QR (${tracked ? "existencias" : "negociación"})`, async () => {
+  // El API real también entrega PNG en base64 sin prefijo. Cubrimos ambos formatos.
+  const pey = new FixturePeyClient();
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  if (tracked) {
+    const create = pey.createQr.bind(pey);
+    pey.createQr = async (args) => ({ ...await create(args), qrImage: png });
+  }
   const h = harness({
-    mode: "fixture", client: new FixturePeyClient(), webhookSecret: "whsec_" + Buffer.from("isymarket-test-secret-acuerdo").toString("base64"),
+    mode: "fixture", client: pey, webhookSecret: "whsec_" + Buffer.from("isymarket-test-secret-acuerdo").toString("base64"),
     accountOwnerHandle: "tostadas", platformAuthorized: false, qrExpirationS: 900,
   }, { webDir: `${import.meta.dir}/../src/web` });
   const merchant = await h.user("tostadas");
@@ -43,8 +50,18 @@ for (const tracked of [false, true]) test(`el comprador recibe y acepta una prop
     expect(inbox.json[0].stock_approval_required).toBe(tracked ? 1 : 0);
     await merchant.call("POST", `/v1/orders/${orderId}/propose-time`, { prep_minutes: 20 });
     await page.getByRole("button", { name: /Sí, me espero 20 minutos/ }).click();
+    await page.getByRole("button", { name: /Pagar por enlace/ }).waitFor();
     await pay.click();
-    await page.locator("img.qr").waitFor();
+    const image = page.locator("img.qr");
+    await image.waitFor();
+    if (tracked) {
+      expect(await image.getAttribute("src")).toBe("data:image/png;base64," + png);
+      expect(await image.evaluate(async (el) => {
+        const img = el as HTMLImageElement;
+        await img.decode();
+        return img.naturalWidth;
+      })).toBe(1);
+    }
     const result = await merchant.call("GET", "/v1/orders/" + orderId);
     expect(result.json.negotiation.status).toBe("ACCEPTED");
     expect(result.json.payment.amount_cents).toBe(1750);

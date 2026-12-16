@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#073e35">
+<title>Mi cuenta · ISyMarket</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/cuenta.css">
+<script defer src="/cuenta.js"></script>
+</head>
+<body>
+<header><a href="/" class="brand"><img src="/icon-192.png" alt="">ISyMarket</a><span>Modo práctica</span></header>
+<main>
+<section class="hero">
+  <div class="kicker">TU CUENTA ISYMARKET</div>
+  <h1>Un perfil.<br><em>Dos pantallas.</em></h1>
+  <p>Usa la misma cuenta en la web y en la versión móvil. Tú decides cuándo cerrar sesión.</p>
+  <svg viewBox="0 0 410 236" aria-hidden="true">
+    <circle cx="307" cy="86" r="72" fill="#ffcd72"/>
+    <path d="M0 220Q85 86 176 174T410 120V236H0Z" fill="#176752"/>
+    <g stroke="#072e28" stroke-width="4" stroke-linejoin="round">
+      <rect x="50" y="84" width="224" height="135" rx="5" fill="#fff4da"/>
+      <path d="M32 91H292L263 45H61Z" fill="#ffe6b8"/>
+      <path d="M68 91L88 45H118L105 91M142 91L146 45H178L182 91M219 91L206 45H236L256 91" fill="#f48f68" stroke="none"/>
+      <path d="M32 91H292v7q-19 28-37 0-19 28-37 0-19 28-37 0-19 28-38 0-19 28-37 0-19 28-37 0-19 28-37 0Z" fill="#ffb893"/>
+      <rect x="73" y="130" width="103" height="63" rx="4" fill="#4baa90"/>
+      <path d="M89 171l21-23m9 30 30-34" stroke="#b6f4d6" stroke-linecap="round"/>
+      <path d="M197 219v-89h56v89" fill="#126251"/>
+      <circle cx="210" cy="176" r="4" fill="#ffcd72" stroke="none"/>
+      <rect x="243" y="65" width="95" height="161" rx="17" fill="#0a453c"/>
+      <rect x="250" y="73" width="81" height="145" rx="11" fill="#fffaed" stroke="none"/>
+      <path d="M278 80h25" stroke-linecap="round"/>
+      <circle cx="290" cy="133" r="27" fill="#77efbc"/>
+      <path d="M277 133l9 9 17-19M269 180h42m-34 12h26" fill="none" stroke-linecap="round"/>
+    </g>
+    <path d="M16 31q14 0 14-16 0 16 14 16-14 0-14 16 0-16-14-16M348 164q17 0 17-21 0 21 17 21-17 0-17 21 0-21-17-21" fill="#aff5cb"/>
+  </svg>
+</section>
+<section class="account">
+  <div id="loading" role="status">Abriendo tu cuenta…</div>
+  <div id="guest" hidden>
+    <h2 id="title">Inicia sesión</h2>
+    <button id="google" class="outline" disabled>Continuar con Google</button>
+    <p id="google-note" class="hint"></p>
+    <div class="or">o con correo</div>
+    <form id="access">
+      <label id="invite-field" hidden>Invitación de práctica<input name="invite" autocomplete="off" type="password" maxlength="100" required disabled></label>
+      <label id="name-field" hidden>Tu nombre<input name="name" maxlength="60" autocomplete="nickname" disabled required></label>
+      <label>Correo electrónico<input name="email" autocomplete="email" type="email" placeholder="nombre@ejemplo.test" maxlength="254" required></label>
+      <label>Contraseña de ISyMarket<span class="pass"><input name="password" autocomplete="current-password" id="password" type="password" maxlength="256" required><button type="button" id="show" aria-controls="password">Mostrar</button></span></label>
+      <p class="hint" id="advice" hidden>Usa una frase de al menos 15 caracteres. Para proteger ambas cuentas, elige una contraseña distinta a la de tu correo.</p>
+      <button id="submit" class="primary">Entrar</button>
+    </form>
+    <button id="toggle" class="link">Crear una cuenta</button>
+    <p id="privacy" class="info">Usa datos de prueba. Aquí no se envían correos ni se verifica que la dirección te pertenezca.</p>
+  </div>
+  <div id="profile" hidden>
+    <h2>Mi cuenta</h2>
+    <p id="email"></p>
+    <p class="hint" id="method"></p>
+    <form id="rename">
+      <label>Tu nombre<input name="name" autocomplete="nickname" maxlength="60" required></label>
+      <button class="primary">Guardar nombre</button>
+    </form>
+    <button id="business" class="outline" hidden>Ver tienda y pedidos</button>
+    <button id="phone" class="outline" hidden>Vincular mi iPhone</button>
+    <p id="pair" class="info" role="status" hidden></p>
+    <a href="/movil/#cuenta" class="outline">Abrir mi cuenta en la versión móvil →</a>
+    <p id="business-note" class="info">Solo se comparte el perfil. La tienda y las ventas de práctica permanecen en este dispositivo.</p>
+    <button class="link" id="logout">Cerrar sesión</button>
+    <button class="link" id="logout-all">Cerrar todas mis sesiones</button>
+  </div>
+  <p role="alert" id="message"></p>
+</section>
+</main>
+<dialog id="backup" aria-label="Tienda y pedidos">
+ <nav><button id="refresh-copy">Actualizar</button><button id="close-copy">Cerrar</button></nav>
+ <div id="copy-view" aria-live="polite"></div>
+</dialog>
+</body></html>

@@ -24,7 +24,7 @@ import { harness } from "./helpers";
 const MIN = 60_000;
 const SECRET = "whsec_" + Buffer.from("isymarket-test-secret-ticket-caja").toString("base64");
 const CHROME = process.env.CHROME || (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "/usr/bin/google-chrome");
-const SHOT_DIR = process.env.TICKET_SHOT_DIR || "C:/Users/despi/Documents/Codex/2026-12-09/hola-usa-isymem-para-que-seas/work/ticket-qa";
+const SHOT_DIR = process.env.TICKET_SHOT_DIR || "data/browser/ticket";
 
 test("la fila de Últimos pedidos abre su ticket en Caja; el cronómetro vive junto al cobro y recargar no lo reinicia (390 y 320 px)", async () => {
   // ------- semilla: una tienda con un pedido en línea pagado, 20 min aceptados -------

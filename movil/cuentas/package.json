@@ -1,0 +1,6 @@
+{
+  "name": "isymarket-cuentas-demo",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@noble/hashes": "2.0.1" }
+}

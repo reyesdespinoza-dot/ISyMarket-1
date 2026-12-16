@@ -1,0 +1,89 @@
+== evidence/icp_g0_20261211
+probes.txt: La suma coincide
+rc=0
+== evidence/icp_g1_20261211
+sb0_host_probe.txt: La suma coincide
+typecheck.txt: La suma coincide
+bun_test_full.txt: La suma coincide
+mutation_check.txt: La suma coincide
+rc=0
+== evidence/icp_sb1_20261211
+guest_MANIFEST.sha256: La suma coincide
+guest_MANIFEST.txt: La suma coincide
+sb1_bench.json: La suma coincide
+sb1_bench.stderr: La suma coincide
+sb1_tests.txt: La suma coincide
+default_suite.txt: La suma coincide
+rc=0
+== evidence/icp_sb2_20261211
+guest_MANIFEST.sha256: La suma coincide
+kernel_oom.txt: La suma coincide
+sb2_observations.json: La suma coincide
+sb2_tests.txt: La suma coincide
+sb2_repeat_and_suites.txt: La suma coincide
+rc=0
+== evidence/icp_sb3_20261211
+full_suite.txt: La suma coincide
+guest_MANIFEST.sha256: La suma coincide
+guest_MANIFEST.txt: La suma coincide
+mutation_check.txt: La suma coincide
+runtime_inventory.txt: La suma coincide
+sb1_regression.txt: La suma coincide
+sb2_regression.txt: La suma coincide
+sb3_broker_tests.txt: La suma coincide
+sb3_real_log.json: La suma coincide
+sb3_vm_log.json: La suma coincide
+sb3_vm_runs.txt: La suma coincide
+rc=0
+== evidence/icp_sb4_20261211
+MANIFEST.sha256: La suma coincide
+MANIFEST.txt: La suma coincide
+ROOTFS.sha256: La suma coincide
+sb1_regression.txt: La suma coincide
+stale_winrun32.txt: La suma coincide
+suite.txt: La suma coincide
+vm_run1.json: La suma coincide
+vm_run1.test.txt: La suma coincide
+vm_run2.json: La suma coincide
+vm_run2.test.txt: La suma coincide
+vm_run3.json: La suma coincide
+vm_run3.test.txt: La suma coincide
+wine_oracle.json: La suma coincide
+wine_version.txt: La suma coincide
+rc=0
+== ~/.local/share/isymarket-sbx/sb1/MANIFEST.sha256
+vmlinuz: La suma coincide
+initramfs.cpio.gz: La suma coincide
+initramfs-hostile.cpio.gz: La suma coincide
+dl/linux-image-7.0.0-44-generic_7.0.0-44.44~24.04.1_amd64.deb: La suma coincide
+rc=0
+== ~/.local/share/isymarket-sbx/sb4/MANIFEST.sha256
+vmlinuz: La suma coincide
+initramfs-personality.cpio.gz: La suma coincide
+winrun32: La suma coincide
+apiprobe32.exe: La suma coincide
+apiprobe-linux: La suma coincide
+WINS-LICENSE: La suma coincide
+rc=0
+== evidence/icp_sb4 MANIFEST/ROOTFS vs live
+MANIFEST_identical
+ROOTFS_identical
+== live sb1 manifest
+b9bf9d1463a63a53512e473f3589e66097eb6d40981d6059af231b6ef251a3b9  vmlinuz
+f9ebfa51adf95438d6aa6c854698118176fde0a39982bcf8d315c82300e64199  initramfs.cpio.gz
+d14e21e883823ff853f0a188370f9e83393199741f996bf421f5b2b870ee992d  initramfs-hostile.cpio.gz
+7abe2cbea8e7e6db8ced62cfe9917a8f2e781b8aeb83d5d08d0cfc298e4cc014  dl/linux-image-7.0.0-44-generic_7.0.0-44.44~24.04.1_amd64.deb
+== evidence/icp_sb1_20261211/guest_MANIFEST.sha256
+b9bf9d1463a63a53512e473f3589e66097eb6d40981d6059af231b6ef251a3b9  vmlinuz
+abfac633255064d268a72f497c74195ea53a61eac1e9ad2c1adc3b85c72e603a  initramfs.cpio.gz
+7abe2cbea8e7e6db8ced62cfe9917a8f2e781b8aeb83d5d08d0cfc298e4cc014  dl/linux-image-7.0.0-44-generic_7.0.0-44.44~24.04.1_amd64.deb
+== evidence/icp_sb2_20261211/guest_MANIFEST.sha256
+b9bf9d1463a63a53512e473f3589e66097eb6d40981d6059af231b6ef251a3b9  vmlinuz
+8bc26d88f82800d74cbbd3a43299cf47fdd499262eed5afb1e5e87d55710578c  initramfs.cpio.gz
+23a36ffe0b1fe01e3eaf2c8f5549061caf51ea785cb458fc01a15f7279dac778  initramfs-hostile.cpio.gz
+7abe2cbea8e7e6db8ced62cfe9917a8f2e781b8aeb83d5d08d0cfc298e4cc014  dl/linux-image-7.0.0-44-generic_7.0.0-44.44~24.04.1_amd64.deb
+== evidence/icp_sb3_20261211/guest_MANIFEST.sha256
+b9bf9d1463a63a53512e473f3589e66097eb6d40981d6059af231b6ef251a3b9  vmlinuz
+f9ebfa51adf95438d6aa6c854698118176fde0a39982bcf8d315c82300e64199  initramfs.cpio.gz
+d14e21e883823ff853f0a188370f9e83393199741f996bf421f5b2b870ee992d  initramfs-hostile.cpio.gz
+7abe2cbea8e7e6db8ced62cfe9917a8f2e781b8aeb83d5d08d0cfc298e4cc014  dl/linux-image-7.0.0-44-generic_7.0.0-44.44~24.04.1_amd64.deb

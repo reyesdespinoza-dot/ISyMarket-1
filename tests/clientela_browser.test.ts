@@ -2,27 +2,19 @@ import { expect, test } from "bun:test";
 import { chromium } from "playwright-core";
 import { CONSENT_VERSION } from "../src/web/avisos.js";
 import { FixturePeyClient } from "../src/payments/fixture_pey";
+import { compactModule } from "../src/api/web_delivery";
 import { harness } from "./helpers";
 
 const CHROME = process.env.CHROME || (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : "/usr/bin/google-chrome");
 
-/**
- * CLIENTELA_ACTIVA es la constante de nivel módulo que declara el encargado de
- * navegación (site()/TABS): false por defecto, la libreta del fiado se aparta sin
- * borrar datos ni tocar cálculos. Estas pruebas no escriben en el archivo: en el
- * harness aislado se parchea la respuesta de app.js para encenderla y conservar
- * la cobertura del fiado cuando se habilita; si su declaración aún no cayó, se
- * declara al final del módulo (misma semántica) para que la suite no se rompa.
- */
+// El empaquetador puede eliminar la constante desactivada. Preparar el modo
+// de prueba en memoria antes de compactar, sin cambiar la tienda publicada.
 function habilitaClientela(body: string): string {
-  const patch = body.replace(/const CLIENTELA_ACTIVA\s*=\s*[^;]+;/, "const CLIENTELA_ACTIVA = true;");
-  return patch.includes("const CLIENTELA_ACTIVA") ? patch : patch + "\nconst CLIENTELA_ACTIVA = true;\n";
+  const flag = /const CLIENTELA_ACTIVA\s*=\s*false;/;
+  expect(body).toMatch(flag);
+  return body.replace(flag, "const CLIENTELA_ACTIVA = true;");
 }
 
-/** Abre Chrome contra el harness. Si se pasa `parchaApp`, intercepta app.js ANTES del
- *  goto (si no, el módulo ya se habría cargado) y le aplica el parche al cuerpo; las
- *  cabeceras de compresión se quitan porque route.fetch() devuelve el texto ya
- *  descomprimido y el navegador intentaría descomprimir texto plano. */
 async function abreNavegador(server: any, merchant: any, parchaApp?: (body: string) => string) {
   const browser = await chromium.launch({ executablePath: CHROME });
   const page = await browser.newPage();
@@ -34,14 +26,9 @@ async function abreNavegador(server: any, merchant: any, parchaApp?: (body: stri
     localStorage.setItem("ism.consent", JSON.stringify({ version: consentVersion, terms: true, cookies: { essential: true, analytics: false, media: false } }));
   }, { token: merchant.token, id: merchant.id, consentVersion: CONSENT_VERSION });
   if (parchaApp) {
-    await page.route("**/app.js", async (route) => {
-      const res = await route.fetch();
-      const body = await res.text();
-      const headers = { ...res.headers() };
-      delete headers["content-encoding"];
-      delete headers["content-length"];
-      await route.fulfill({ status: res.status(), headers, body: parchaApp(body) });
-    });
+    const source = await Bun.file(`${import.meta.dir}/../src/web/app.js`).text();
+    const body = Buffer.from(await compactModule(Buffer.from(parchaApp(source))));
+    await page.route("**/app.js", route => route.fulfill({ contentType: "text/javascript", body }));
   }
   await page.goto(server.url.href);
   return { browser, page };

@@ -1,0 +1,161 @@
+{
+  "started": "2026-12-11T21:42:00.506Z",
+  "linux": {
+    "rep": {
+      "personality": "linux-minimal",
+      "rc": 0,
+      "leftover_files": 0,
+      "guest_cpus": 1,
+      "guest_memtotal_kb": 207084,
+      "stderr_lines": 0,
+      "result": {
+        "probe": "apiprobe/v0",
+        "os": "linux",
+        "bits": 64,
+        "checks": {
+          "version": {
+            "ok": true,
+            "sysname": "Linux",
+            "release": "7.0.0-44-generic"
+          },
+          "sysinfo": {
+            "ok": true,
+            "page_size": 4096,
+            "cpus": 1,
+            "total_phys_mib": 202
+          },
+          "memory": {
+            "ok": true,
+            "virtual_bytes": 16777216,
+            "page_touch_sum": 522240,
+            "heap_ok": 1
+          },
+          "tempfile": {
+            "ok": true,
+            "temp_dir": "/tmp/job",
+            "written": 41,
+            "size": 41,
+            "gone_errno": 2
+          },
+          "threads": {
+            "ok": true,
+            "workers": 4,
+            "exit_codes_ok": 4,
+            "distinct_tids": 4,
+            "sum": 2999997
+          }
+        }
+      }
+    },
+    "boot_ms": 717,
+    "vmhwm_kb": 220036
+  },
+  "win": {
+    "rep": {
+      "personality": "win-compat",
+      "rc": 0,
+      "leftover_files": 0,
+      "guest_cpus": 1,
+      "guest_memtotal_kb": 207088,
+      "stderr_lines": 67,
+      "result": {
+        "probe": "apiprobe/v0",
+        "os": "win32",
+        "bits": 32,
+        "checks": {
+          "getprocaddress_unknown_is_null": {
+            "ok": true
+          },
+          "version": {
+            "ok": true,
+            "major": 6,
+            "minor": 1,
+            "build": 7601,
+            "platform": 2,
+            "getversion_raw": 37684737
+          },
+          "sysinfo": {
+            "ok": true,
+            "page_size": 4096,
+            "cpus": 4,
+            "total_phys_mib": 8192
+          },
+          "memory": {
+            "ok": true,
+            "virtual_bytes": 16777216,
+            "page_touch_sum": 522240,
+            "heap_ok": 1
+          },
+          "tempfile": {
+            "ok": true,
+            "temp_dir": "/tmp/",
+            "written": 41,
+            "size": 41,
+            "gone_last_error": 2
+          },
+          "threads": {
+            "ok": true,
+            "workers": 4,
+            "exit_codes_ok": 4,
+            "distinct_tids": 4,
+            "sum": 2999997
+          }
+        },
+        "missing_exports": 0
+      }
+    },
+    "boot_ms": 675,
+    "vmhwm_kb": 222084,
+    "coverage": [
+      {
+        "check": "version",
+        "baseline": "DEMONSTRATED",
+        "personality": "DEMONSTRATED",
+        "oracle": "DEMONSTRATED",
+        "note": "reports Windows NT 6.1.7601 (an identity string, not a Windows kernel)"
+      },
+      {
+        "check": "sysinfo",
+        "baseline": "DEMONSTRATED",
+        "personality": "FABRICATED",
+        "oracle": "DEMONSTRATED",
+        "note": "claims cpus=4 mem=8192MiB; guest kernel measured cpus=1 mem=202MiB"
+      },
+      {
+        "check": "memory",
+        "baseline": "DEMONSTRATED",
+        "personality": "DEMONSTRATED",
+        "oracle": "DEMONSTRATED"
+      },
+      {
+        "check": "tempfile",
+        "baseline": "DEMONSTRATED",
+        "personality": "DEMONSTRATED",
+        "oracle": "DEMONSTRATED"
+      },
+      {
+        "check": "threads",
+        "baseline": "DEMONSTRATED",
+        "personality": "DEMONSTRATED",
+        "oracle": "DEMONSTRATED"
+      },
+      {
+        "check": "getprocaddress_unknown_is_null",
+        "baseline": "NOT_RUN",
+        "personality": "DEMONSTRATED",
+        "oracle": "DEMONSTRATED"
+      }
+    ]
+  },
+  "fixed_program": {
+    "input_len": 111,
+    "checks": [
+      "getprocaddress_unknown_is_null",
+      "version",
+      "sysinfo",
+      "memory",
+      "tempfile",
+      "threads"
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 import type { DB } from "../core/db";
 import { conflict, invalid } from "../core/util";
+import { requireNewLinksEnabled } from "../payments/link_guard";
 import type { PaymentsConfig, PaymentsMode } from "../payments/payments";
 import { resolvePayoutEligibility } from "../payments/payout_policy";
 import { verifyStandardWebhook } from "../payments/standard_webhooks";
@@ -80,7 +81,7 @@ export class PeyPaymentAdapter implements PaymentAdapter {
       mode: this.cfg.mode,
       live: this.cfg.mode === "live",
       currencies: ["MXN"],
-      methods: enabled ? ["QR", "PN", "LINK"] : [],
+      methods: !enabled ? [] : this.cfg.pauseNewLinks ? ["QR", "PN"] : ["QR", "PN", "LINK"],
       non_custodial: true,
       requires_authoritative_recheck: true,
     };
@@ -124,6 +125,7 @@ export class PeyPaymentAdapter implements PaymentAdapter {
       return { externalId: r.transactionId };
     }
     if (input.method === "LINK") {
+      requireNewLinksEnabled(this.cfg.pauseNewLinks);
       if (!input.returnUrl) throw invalid("returnUrl required for LINK charge");
       const r = await client.createPaymentLink({
         amountCents: input.amountCents,

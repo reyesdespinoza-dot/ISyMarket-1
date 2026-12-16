@@ -32,6 +32,7 @@ const webhookSecret = process.env.PEY_WEBHOOK_SECRET || (mode === "fixture" ? "w
 if (mode === "live" && (!process.env.PEY_API_KEY || !webhookSecret.startsWith("whsec_"))) throw new Error("live mode needs PEY_API_KEY and PEY_WEBHOOK_SECRET");
 const payments: PaymentsConfig = {
   mode,
+  pauseNewLinks: process.env.ISYMARKET_PAUSE_NEW_LINKS === "1",
   client: mode === "live" ? new HttpPeyClient(process.env.PEY_API_KEY!, process.env.PEY_BASE_URL ?? "https://api.pey.mx") : mode === "fixture" ? new FixturePeyClient() : null,
   webhookSecret,
   accountOwnerHandle: process.env.PEY_ACCOUNT_OWNER_HANDLE ?? null,
@@ -40,6 +41,8 @@ const payments: PaymentsConfig = {
   qrExpirationS: Math.max(360, Number(process.env.PEY_QR_EXPIRATION_S ?? 900)),
 };
 pinPaymentsMode(db, mode);
+// SB7: the ICP route is opt-in and refuses to start until a SANDBOXED runtime is wired (none is today).
+if (process.env.ISYMARKET_ICP_ENABLE === "1") throw new Error("ISYMARKET_ICP_ENABLE=1: no sandboxed inference runtime is wired (SB7); refusing to start");
 // F10: register this process before reaping, so its liveness is visible to other processes on the same database.
 registerInstance(db);
 const orphans = reapOrphanRuns(db);

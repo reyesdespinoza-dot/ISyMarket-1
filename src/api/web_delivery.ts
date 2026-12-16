@@ -31,6 +31,27 @@ export function webResponse(req: Request, bytes: Uint8Array, headers: Headers) {
   return new Response(req.method === "HEAD" ? null : Buffer.from(bytes), { headers });
 }
 
+// Compile only static UI modules. Keep imports external so every module has
+// one browser instance and deferred features still load only when requested.
+// Key by content to revalidate edits without restarting the server.
+const modules = new Map<string, Promise<Uint8Array>>();
+export function compactModule(source: Uint8Array) {
+  const hash = sha256Hex(source);
+  const hit = modules.get(hash);
+  if (hit) return hit;
+  const entry = "./module.js";
+  const job = Bun.build({
+    entrypoints: [entry], files: { [entry]: source }, external: ["*"],
+    target: "browser", format: "esm", minify: true, env: "disable",
+  }).then(async build => {
+    const output = build.outputs[0];
+    return output && output.size < source.length ? new Uint8Array(await output.arrayBuffer()) : source;
+  }).catch(() => source);
+  if (modules.size >= 48) modules.delete(modules.keys().next().value!);
+  modules.set(hash, job);
+  return job;
+}
+
 export async function staticFile(req: Request, file: Bun.BunFile, csp: string) {
   const headers = new Headers({
     "content-type": file.type || "application/octet-stream",
@@ -39,7 +60,9 @@ export async function staticFile(req: Request, file: Bun.BunFile, csp: string) {
     "referrer-policy": "no-referrer",
   });
   if (/\.(html|css|js|mjs|json|svg)$/i.test(file.name ?? "")) {
-    return webResponse(req, new Uint8Array(await file.arrayBuffer()), headers);
+    const source = new Uint8Array(await file.arrayBuffer());
+    const compact = file.name?.endsWith(".js") && source.length > 1024 && source.length < 512 * 1024;
+    return webResponse(req, compact ? await compactModule(source) : source, headers);
   }
   return new Response(req.method === "HEAD" ? null : file, { headers });
 }

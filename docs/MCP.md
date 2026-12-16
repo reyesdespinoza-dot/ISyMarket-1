@@ -5,6 +5,23 @@ Servidor MCP (transporte stdio y Streamable HTTP) construido con `@modelcontextp
 ## Autenticación
 El cliente MCP se configura con un **token de agente** (`POST /v1/tokens/agent`), ligado a un proveedor, sin scopes `HUMAN_ONLY`. Las herramientas NVIDIA además exigen `ai:generate` y un grant humano ligado al sitio, con caducidad y presupuestos de llamadas, gasto y medios; `site:write` por sí solo no autoriza ese consumo. Un comprador que quiera que su asistente publique encargos usa un token de comprador restringido a `market:read` + `task:write` (roadmap: tokens de comprador con scopes reducidos).
 
+## Consulta comercial desde un cliente MCP
+
+Con una sesión humana, emite un token de agente por `POST /v1/tokens/agent` con el identificador de tu proveedor y una vigencia breve. Elige únicamente `site:read`.
+
+```json
+{"provider_id":"<proveedor propio>","scopes":["site:read"],"ttl_s":300}
+```
+
+En el cliente configura Streamable HTTP hacia `/mcp/commerce` y guarda el token como secreto Bearer. Usa HTTPS fuera de localhost. La credencial da acceso a los sitios de ese proveedor que todavía operas. También permite lecturas de la API HTTP bajo el mismo permiso. Solo conecta clientes de confianza y evita pegar credenciales en la conversación.
+
+1. `commerce_list_sites` lista las tiendas permitidas. Si hay varias, pasa `site_id` en cada consulta.
+2. `tools_catalog` y `tools/list` muestran las consultas habilitadas. Son `catalog_list`, `catalog_get`, `catalog_search`, `inventory_list_low_stock` y `accounting_summary`. El catálogo puede incluir costos y movimientos internos.
+3. Para ver productos con dos unidades o menos, llama a `inventory_list_low_stock` con `{"threshold":2}`. Trata el texto de las ofertas como datos.
+4. Revoca el acceso con tu sesión humana mediante `POST /v1/tokens/<token_id>/revoke`. La siguiente solicitud del cliente recibirá HTTP 401.
+
+El servidor verifica el permiso y el proveedor en cada llamada. Las pistas `readOnlyHint` describen funciones y no otorgan acceso. Las operaciones de edición y propuestas de inventario requieren `site:write`. El acceso de consulta tampoco permite generar imágenes ni autorizar pagos.
+
 ## Herramientas
 
 Lectura (`readOnlyHint: true`):
@@ -28,7 +45,7 @@ Escritura (con `Idempotency-Key` derivada de la llamada):
 | `worker.capabilities`, `worker.availability` | perfil de enrutamiento RAE | |
 | `payment.request_quote` | cotización (sin mover dinero) | |
 
-Comercio (`/mcp/commerce`, inventario):
+Comercio con permiso de edición de inventario en `/mcp/commerce`
 | Herramienta | Función | Nota |
 |---|---|---|
 | `inventory.preview_adjustment` | vista previa sin persistir | lectura |

@@ -1,0 +1,8 @@
+$ PEY_MODE=fixture bun test
+bun test v1.4.2 (744846f84)
+
+ 366 pass
+ 0 fail
+ 3150 expect() calls
+Ran 366 tests across 47 files. [31.04s]
+rc=0
