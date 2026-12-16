@@ -351,16 +351,26 @@ function getCatalogImportWidget(fixedKind = null) {
         // Se evalúa en CADA preview/commit: siempre ve el catálogo vigente.
         existingSkus: () => new Set((state.draft.products || []).map((p) => String(p?.sku ?? "").trim().toUpperCase()).filter(Boolean)),
         dirtyCount: () => (state.editingProductIdx !== null || state.pendingDeleteIdx !== null ? 1 : 0),
-        reload: async () => {
+        reload: async (advance = false) => {
           // Tras importar: se trae LO QUE QUEDÓ en el servidor; se descarta
           // cualquier ficha a medio editar para no revivir datos viejos.
           state.editingProductIdx = null;
           state.productDraft = null;
           state.productError = "";
           state.pendingDeleteIdx = null;
-          if (fixedKind) wizardBatchKind = null;
-          await hydrateExistingSite(state.siteId);
-          renderAll();
+          const loaded = await hydrateExistingSite(siteId);
+          const current = fixedKind && wizardBatchKind === fixedKind && state.siteId === siteId;
+          if (current) wizardBatchKind = null;
+          if (current && advance && state.step === 3 && loaded) {
+            state.step = 4;
+            saveLocalState();
+            renderAll();
+            $(".step-head h1")?.focus({ preventScroll: true });
+            window.scrollTo(0, 0);
+          } else {
+            renderAll();
+            if (!loaded) toast("Lote guardado. Recarga para ver los cambios.", "error");
+          }
         },
         api: importApi,
         aiConfigured: () => Boolean(state.config.ai_editor?.configured),
@@ -3644,7 +3654,8 @@ async function hydrateExistingSite(siteId) {
       if (pa?.configured && (!state.config.browser_demo || isDemoPayoutSummary(pa))) state.payoutSummary = pa;
     }
     saveLocalState();
-  } catch {}
+    return true;
+  } catch { return false; }
 }
 
 async function boot() {

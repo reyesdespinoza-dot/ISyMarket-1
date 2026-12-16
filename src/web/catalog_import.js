@@ -318,7 +318,8 @@ function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reloa
     list.lastElementChild?.querySelector("input")?.focus();
   } }, "Agregar otra publicación");
   const fields = h("fieldset", { class: "batch-fields" }, list, add);
-  const save = h("button", { type: "button", class: "primary", onclick: saveBatch }, "Revisar lote");
+  const save = h("button", { type: "button", class: fixedKind ? "btn-secondary" : "primary", onclick: () => saveBatch(false) }, "Revisar lote");
+  const advance = fixedKind ? h("button", { type: "button", class: "btn-primary", onclick: () => saveBatch(true) }, "Guardar") : null;
 
   function field(row, key, label, tag = "input", attrs = {}) {
     const input = h(tag, { class: "input", ...attrs, value: row[key], oninput: (ev) => { row[key] = ev.target.value; } });
@@ -443,7 +444,7 @@ function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reloa
     return /^\d{1,6}(\.\d{1,2})?$/.test(text) ? Math.round(Number(text) * 100) : 0;
   }
 
-  async function saveBatch() {
+  async function saveBatch(direct) {
     if (running) return;
     if (dirtyCount()) {
       status.textContent = "Guarda o cierra los cambios pendientes en el catálogo antes de cargar el lote.";
@@ -451,6 +452,7 @@ function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reloa
     }
     running = true;
     fields.disabled = save.disabled = true;
+    if (advance) advance.disabled = true;
     try {
       if (!attempt) {
         const invalid = rows.findIndex(row => row.name.trim().length < 2 || priceCents(row.price) < 1 ||
@@ -464,7 +466,7 @@ function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reloa
           card?.querySelector("input")?.focus();
           return;
         }
-        const accepted = await confirmDialog({
+        const accepted = direct || await confirmDialog({
           title: "Guardar publicaciones",
           body: h("span", { class: "batch-review" }, ...rows.map(row => h("span", {}, `${row.name} · ${fmtMoney(priceCents(row.price))} · ${row.files.length} fotos` + deliveryChoices.filter(([key]) => row.delivery.has(key)).map(([, label]) => " · " + label).join("")))),
           confirm: "Guardar en el catálogo",
@@ -486,34 +488,39 @@ function quickCatalogBatch({ siteId, privateSku, dirtyCount, prepareBatch, reloa
             delivery_options: [...row.delivery],
             description: row.description.trim(), category: row.category.trim(), image_url: images[0] ?? "", image_urls: images });
         }
-        attempt = { products, key: `lote-${crypto.randomUUID()}` };
+        attempt = { products, direct, key: `lote-${crypto.randomUUID()}` };
       }
       status.textContent = "Guardando el lote…";
       const result = await api("POST", `/v1/sites/${siteId}/products/batch`, { products: attempt.products }, attempt.key);
       if (!attempt.products.every(p => result?.products?.some(saved => saved.sku === p.sku))) throw new Error("No pude confirmar que se guardaran todas las publicaciones.");
       const count = attempt.products.length;
+      const next = attempt.direct;
       attempt = null;
       expanded = freshRow();
       rows.splice(0, rows.length, expanded);
       paint();
       status.textContent = `${count} ${count === 1 ? "publicación guardada" : "publicaciones guardadas"} en el catálogo.`;
       toast(status.textContent);
-      await reload();
+      await reload(next);
     } catch (err) {
       if (err?.status >= 400 && err.status < 500 && err.code !== "IDEMPOTENCY_IN_PROGRESS") attempt = null;
       status.textContent = err?.message || "La carga se interrumpió. Intenta de nuevo.";
     } finally {
       running = false;
-      save.disabled = false;
+      save.disabled = Boolean(attempt?.direct);
+      if (advance) {
+        advance.disabled = Boolean(attempt && !attempt.direct);
+        advance.textContent = attempt?.direct ? "Reintentar guardado" : "Guardar";
+      }
       fields.disabled = Boolean(attempt);
-      save.textContent = attempt ? "Reintentar guardado" : "Revisar lote";
+      save.textContent = attempt && !attempt.direct ? "Reintentar guardado" : "Revisar lote";
     }
   }
 
   paint();
   return h("div", { class: "batch-catalog" }, h("p", { class: "meta" },
     `Agrega hasta 10 ${fixedKind === "SERVICE" ? "servicios" : fixedKind === "PRODUCT" ? "productos" : "productos o servicios"}, con hasta 10 fotos por publicación.`),
-    fields, save, status);
+    fields, save, advance, status);
 }
 
 export function catalogImportBlock(deps) {
