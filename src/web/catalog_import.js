@@ -1,3 +1,4 @@
+import { CATEGORIES } from "./taxonomy.js";
 // «Cargar varios» en el catálogo. El formulario de publicaciones agrega un lote
 // sin reemplazar el catálogo. La importación CSV conserva la revisión y confirmación
 // de las filas que ya usaban las personas que importan desde una hoja.
@@ -263,9 +264,9 @@ function downloadTemplate(h) {
   }
 }
 
-function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, fill, uploadPhoto, confirmDialog, fmtMoney, aiConfigured, toast, fixedKind }) {
+function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, fill, uploadPhoto, confirmDialog, fmtMoney, aiConfigured, toast, fixedKind, editPhoto }) {
   const freshRow = () => ({ sku: `LOTE-${crypto.randomUUID().slice(0, 18).toUpperCase()}`, name: "", price: "",
-    category: "", description: "", kind: fixedKind ?? "PRODUCT", files: [] });
+    category: "", stock: "", description: "", kind: fixedKind ?? "PRODUCT", files: [] });
   const rows = [freshRow()];
   let expanded = rows[0];
   const group = `lote-${siteId}-${crypto.randomUUID()}`;
@@ -305,9 +306,17 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
 
   function paint() {
     fill(list, ...rows.map((row, i) => {
-      const [name, nameInput] = field(row, "name", "Nombre", "input", { maxlength: 80, autocomplete: "off" });
-      const [price] = field(row, "price", "Precio en pesos", "input", { inputmode: "decimal" });
-      const [category, categoryInput] = field(row, "category", "Categoría", "input", { maxlength: 40 });
+      const [name, nameInput] = field(row, "name", fixedKind ? "🔒 Nombre" : "Nombre", "input", { maxlength: 80, autocomplete: "off" });
+      const [price] = field(row, "price", fixedKind ? "🔒 Precio en pesos" : "Precio en pesos", "input", { inputmode: "decimal" });
+      const shelves = [...CATEGORIES.map(c => c.label), "Otra"];
+      const categoryInput = fixedKind ? h("select", { class: "input", required: true,
+        onchange: e => { row.category = e.target.value; row.categoryChosen = true; } },
+        h("option", { value: "", selected: !row.category }, "Selecciona una categoría"),
+        ...shelves.map(label => h("option", { value: label, selected: row.category === label }, label)))
+        : field(row, "category", "Categoría", "input", { maxlength: 40 })[1];
+      const category = h("label", { class: "batch-label" }, fixedKind ? "🔒 Categoría" : "Categoría", categoryInput);
+      const stock = fixedKind === "PRODUCT" ? field(row, "stock", "🔒 Stock disponible", "input",
+        { inputmode: "numeric", type: "number", min: 0, step: 1, required: true })[0] : null;
       const [description] = field(row, "description", "Descripción", "textarea", { maxlength: 240, rows: 2 });
       const kind = h("select", { onchange: (ev) => { row.kind = ev.target.value; } },
         h("option", { value: "PRODUCT", selected: row.kind === "PRODUCT" }, "Producto"),
@@ -340,6 +349,12 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
           });
           return h("li", {},
             h("span", { class: "batch-photo-name" }, photo, n === 0 ? `Portada · ${file.name}` : file.name),
+            editPhoto ? h("button", { type: "button", class: "ghost", onclick: () => editPhoto(file, updated => {
+              const index = row.files.indexOf(file);
+              if (index < 0) return;
+              row.files[index] = updated;
+              photos();
+            }) }, "Editar encuadre") : null,
             h("button", { type: "button", class: "ghost", "aria-label": `Quitar ${file.name}`,
               onclick: () => { row.files.splice(n, 1); photos(); picker.focus(); } }, "Quitar"));
         }));
@@ -353,7 +368,7 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
             ? h("button", { type: "button", class: "ghost", onclick: () => { row.name = suggestion.title; nameInput.value = row.name; } }, `Usar nombre «${suggestion.title}»`)
             : "Nombre: escribe qué vendes y un detalle que lo distinga."),
           h("p", {}, suggestion.category && suggestion.category !== row.category
-            ? h("button", { type: "button", class: "ghost", onclick: () => { row.category = suggestion.category; categoryInput.value = row.category; } }, `Usar categoría «${suggestion.category}»`)
+            ? h("button", { type: "button", class: "ghost", onclick: () => { row.category = fixedKind && !shelves.includes(suggestion.category) ? "Otra" : suggestion.category; categoryInput.value = row.category; } }, `Usar categoría «${suggestion.category}»`)
             : "Categoría: elige la que usaría tu cliente para encontrarlo."),
           h("p", {}, "Descripción: cuenta qué incluye. Añade el tamaño, material o duración si aplica."),
           h("p", {}, "Precio: escribe el importe final en pesos. Si hay variantes, aclara qué incluye este precio."),
@@ -375,9 +390,15 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
       } }, "Ayuda de CoDIA");
       const caption = () => row.name.trim() || `Publicación ${i + 1}`;
       const summary = h("summary", {}, caption());
-      nameInput.addEventListener("input", () => { summary.textContent = caption(); });
+      nameInput.addEventListener("input", () => {
+        summary.textContent = caption();
+        if (!fixedKind || row.categoryChosen || row.name.trim().length < 2) return;
+        const suggestion = suggestCatalogListing(row);
+        row.category = shelves.includes(suggestion.category) ? suggestion.category : "Otra";
+        categoryInput.value = row.category;
+      });
       const item = h("fieldset", { class: "batch-item", "aria-label": `Publicación ${i + 1}` },
-        name, fixedKind ? null : h("label", { class: "batch-label" }, "Tipo", kind), price, category, description,
+        name, fixedKind ? null : h("label", { class: "batch-label" }, "Tipo", kind), price, category, stock, description,
         h("label", { class: "batch-label" }, count, picker), photoList, help, advice,
         rows.length > 1 ? h("button", { type: "button", class: "ghost", onclick: () => {
           rows.splice(i, 1);
@@ -408,9 +429,11 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
     fields.disabled = save.disabled = true;
     try {
       if (!attempt) {
-        const invalid = rows.findIndex(row => !row.name.trim() || priceCents(row.price) < 1 || priceCents(row.price) > 10_000_000);
+        const invalid = rows.findIndex(row => row.name.trim().length < 2 || priceCents(row.price) < 1 ||
+          priceCents(row.price) > 10_000_000 || (fixedKind && !row.category) ||
+          (fixedKind === "PRODUCT" && (!/^[0-9]+$/.test(row.stock) || !Number.isSafeInteger(Number(row.stock)))));
         if (invalid >= 0) {
-          status.textContent = `Revisa la publicación ${invalid + 1}. Escribe un nombre y un precio entre $0.01 y $100,000.`;
+          status.textContent = `Revisa la publicación ${invalid + 1}. Completa los campos con candado.`;
           fields.disabled = false;
           const card = list.children[invalid];
           if (card) card.open = true;
@@ -434,6 +457,7 @@ function quickCatalogBatch({ siteId, dirtyCount, prepareBatch, reload, api, h, f
             images.push(uploads.get(file));
           }
           products.push({ sku: row.sku, name: row.name.trim(), price_cents: priceCents(row.price), kind: row.kind, shippable: row.kind !== "SERVICE",
+            ...(fixedKind === "PRODUCT" ? { stock_qty: Number(row.stock), condition: "NEW" } : {}),
             description: row.description.trim(), category: row.category.trim(), image_url: images[0] ?? "", image_urls: images });
         }
         attempt = { products, key: `lote-${crypto.randomUUID()}` };

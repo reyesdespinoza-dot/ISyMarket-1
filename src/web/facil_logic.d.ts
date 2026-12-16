@@ -182,6 +182,8 @@ export declare function holidayCountdownText(daysUntil: number): string;
 export declare function profileHeroFromDocument(doc: unknown): { coverUrl: string; promo: string };
 export declare function productsSyncFingerprint(products: unknown): string;
 export declare const FIXTURE_PAYOUT: Readonly<{ clabe: string; holder: string; label: string }>;
+export declare function validDeliveryZones(zones: unknown): { kind: "postal" | "address"; center: string; radius_km?: number }[];
+
 export declare function computePublishChecklist(draft: Record<string, unknown>): {
   items: Array<{ id: string; label: string; done: boolean; required: boolean; step: number }>;
   requiredDone: number;

@@ -903,6 +903,7 @@ export function productsSyncFingerprint(products) {
       String(p.description || ""),
       p.shippable !== false,
       String(p.image_url || ""),
+      Array.isArray(p.image_urls) ? p.image_urls : [],
       normalizeOfferKind(p.kind) === "service" ? "SERVICE" : "PRODUCT",
       Number.isInteger(p.stock_qty) ? Number(p.stock_qty) : null,
       p.condition === "usado" ? "usado" : "nuevo",
@@ -928,6 +929,20 @@ export function buildWhatsAppShareUrl(storeName, storeUrl) {
 /**
  * Computes a beginner-friendly pre-publish readiness checklist.
  */
+export function validDeliveryZones(zones) {
+  if (!Array.isArray(zones)) return [];
+  return zones.slice(0, 10).flatMap(zone => {
+    const kind = zone?.kind === "postal" ? "postal" : "address";
+    const center = String(zone?.center ?? "").trim();
+    const noRadius = zone?.radius_km == null || zone.radius_km === "";
+    const radius_km = Number(zone?.radius_km);
+    const centerOk = kind === "postal" ? /^[0-9]{5}$/.test(center) : center.length >= 2 && center.length <= 100;
+    if (!centerOk) return [];
+    if (kind === "postal" && noRadius) return [{ kind, center }];
+    return Number.isFinite(radius_km) && radius_km >= 0.1 && radius_km <= 100 ? [{ kind, center, radius_km }] : [];
+  });
+}
+
 export function computePublishChecklist(draft) {
   const nameOk = String(draft?.name || "").trim().length >= 2;
   const taglineOk = String(draft?.tagline || "").trim().length >= 4;
@@ -935,15 +950,12 @@ export function computePublishChecklist(draft) {
     ? draft.products.filter((p) => p && p.active !== false && Number(p.price_cents) > 0)
     : [];
   const productsOk = activeProducts.length >= 1;
-  const waFull = whatsappFullNumber(draft?.contact?.whatsapp || "", draft?.contact?.whatsapp_country);
-  const contactOk = Boolean(waFull) || String(draft?.contact?.email || "").includes("@");
   const hasPhoto = Boolean(draft?.logo_url || draft?.cover_url || activeProducts.some((p) => p.image_url));
 
   const items = [
     { id: "name", label: "Nombre de tu negocio", done: nameOk, required: true, step: 1 },
     { id: "tagline", label: "Descripción corta de qué vendes", done: taglineOk, required: false, step: 1 },
-    { id: "products", label: `Al menos 1 producto con precio (${activeProducts.length} listo${activeProducts.length === 1 ? "" : "s"})`, done: productsOk, required: true, step: 3 },
-    { id: "contact", label: "Tu WhatsApp o correo de contacto", done: contactOk, required: true, step: 4 },
+    { id: "products", label: `Al menos 1 producto o servicio con precio (${activeProducts.length} listo${activeProducts.length === 1 ? "" : "s"})`, done: productsOk, required: true, step: 3 },
     { id: "photo", label: "Al menos 1 foto o logo (recomendado)", done: hasPhoto, required: false, step: 2 },
   ];
 
@@ -968,8 +980,6 @@ export function computeOnboardingTasks(draft, meta = {}) {
     ? draft.products.filter((p) => p && p.active !== false && Number(p.price_cents) > 0)
     : [];
   const productDone = activeProducts.length >= 1;
-  const waFull = whatsappFullNumber(draft?.contact?.whatsapp || "", draft?.contact?.whatsapp_country);
-  const contactOrPublishDone = Boolean(meta.published || waFull);
 
   const tasks = [
     {
@@ -993,7 +1003,7 @@ export function computeOnboardingTasks(draft, meta = {}) {
       step: 2,
       target: ".color-grid",
       title: "Elige estilo y color de tu tienda",
-      tip: "Toca un color o pídelo con tus palabras en «Pide un cambio», abajo del formulario: «cambia el tema a azul».",
+      tip: "Elige el estilo y el color de los botones.",
       done: styleDone,
     },
     {
@@ -1001,16 +1011,16 @@ export function computeOnboardingTasks(draft, meta = {}) {
       step: 3,
       target: "#add-product-btn",
       title: "Agrega tu primer producto",
-      tip: "Solo necesitas nombre y precio en pesos. También puedes cargar 3 ejemplos con un clic.",
+      tip: "Elige cómo agregar tu primera publicación.",
       done: productDone,
     },
     {
       id: "publish",
       step: 4,
-      target: "#f-wa",
-      title: "Pon tu WhatsApp y publica",
-      tip: "Escribe tus 10 dígitos de WhatsApp, revisa la lista y publica tu página con código QR.",
-      done: contactOrPublishDone,
+      target: "#publish-now-btn",
+      title: "Publica tu tienda",
+      tip: "Revisa la lista y publica tu página.",
+      done: Boolean(meta.published),
     },
   ];
 
@@ -1166,6 +1176,7 @@ export function renderLocalPreviewHtml(draft) {
     .join("\n");
 
   const contactBits = [
+    ...validDeliveryZones(draft?.contact?.delivery_zones).map(zone => "Entrega: " + escHtml((zone.radius_km ? zone.radius_km + " km desde " : "") + (zone.kind === "postal" ? "CP " : "") + zone.center)),
     wa ? `WhatsApp: ${escHtml(wa)}` : "",
     draft?.contact?.address ? `Ubicación: ${escHtml(draft.contact.address)}` : "",
     draft?.contact?.hours ? `Horario: ${escHtml(draft.contact.hours)}` : "",
@@ -1243,7 +1254,7 @@ ${promoText ? `<div class="promo-strip" data-promo="1">${promoText}</div>` : ""}
   ${faqItems ? `<section class="box"><h2>Preguntas frecuentes</h2>${faqItems}</section>` : ""}
   <section id="contacto" class="box">
     <h2>Contacto y entregas</h2>
-    ${contactBits.length ? contactBits.map((b) => `<p>${b}</p>`).join("") : `<p class="muted">Agrega tu WhatsApp en el Paso 4 para que tus clientes puedan escribirte con un toque.</p>`}
+    ${contactBits.length ? contactBits.map((b) => `<p>${b}</p>`).join("") : `<p class="muted">Consulta el catálogo para ver qué ofrece esta tienda.</p>`}
   </section>
   <footer class="foot">${name} · Hecho con ISyMarket</footer>
 </main>

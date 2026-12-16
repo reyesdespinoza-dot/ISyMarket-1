@@ -18,9 +18,7 @@ import {
   buildWhatsAppShareUrl,
   cleanWhatsAppDigits,
   splitWhatsAppNumber,
-  WHATSAPP_COUNTRIES,
   WHATSAPP_DEFAULT_COUNTRY,
-  whatsappCountry,
   whatsappFullNumber,
   clampCropPan,
   clampCropZoom,
@@ -30,6 +28,7 @@ import {
   suggestProfileCrop,
   computeOnboardingTasks,
   computePublishChecklist,
+  validDeliveryZones,
   conditionLabel,
   defaultPhotoFraming,
   FIXTURE_PAYOUT,
@@ -48,7 +47,6 @@ import {
   daysInMonth,
   WEEKDAY_LABELS,
   MONTHS_SHORT,
-  parseOpenFoodFactsProduct,
   parsePriceToCents,
   parseStockAmount,
   parseVariantsLine,
@@ -349,6 +347,7 @@ function getCatalogImportWidget(fixedKind = null) {
     catalogImportWidgets.set(fixedKind, catalogImportBlock({
         siteId,
         fixedKind,
+        editPhoto: editCatalogPhoto,
         // Se evalúa en CADA preview/commit: siempre ve el catálogo vigente.
         existingSkus: () => new Set((state.draft.products || []).map((p) => String(p?.sku ?? "").trim().toUpperCase()).filter(Boolean)),
         dirtyCount: () => (state.editingProductIdx !== null || state.pendingDeleteIdx !== null ? 1 : 0),
@@ -359,6 +358,7 @@ function getCatalogImportWidget(fixedKind = null) {
           state.productDraft = null;
           state.productError = "";
           state.pendingDeleteIdx = null;
+          if (fixedKind) wizardBatchKind = null;
           await hydrateExistingSite(state.siteId);
           renderAll();
         },
@@ -368,7 +368,7 @@ function getCatalogImportWidget(fixedKind = null) {
           const synced = await syncToServer({ createIfMissing: false });
           if (synced !== siteId || !state.account?.token) throw new Error("No pude guardar los cambios previos de esta tienda.");
         },
-        uploadPhoto: state.config.catalog_batch ? async (file) => {
+        uploadPhoto: (fixedKind || state.config.catalog_batch) ? async (file) => {
           const data = new FormData();
           data.append("file", file);
           data.append("role", "product");
@@ -483,6 +483,10 @@ function buildServerProductsPayload() {
       if (p.image_url && (p.image_url.startsWith("/media/") || p.image_url.startsWith("https://"))) {
         item.image_url = p.image_url;
       }
+      if (Array.isArray(p.image_urls)) {
+        item.image_urls = p.image_urls.filter(url => /^\/media\/|^https:\/\//.test(url));
+        if (item.image_urls.length) item.image_url = item.image_urls[0];
+      }
       if (Array.isArray(p.variants) && p.variants.length) {
         item.variants = p.variants;
       }
@@ -547,6 +551,7 @@ async function syncToServerNow({ createIfMissing = false } = {}) {
         // Dirección y horario viajan juntos en contact.address; el servidor
         // exige ≤160: la dirección manda y el horario se recorta por cláusulas
         // completas (nunca a medias, jamás se pierde la dirección).
+        delivery_zones: validDeliveryZones(state.draft.contact.delivery_zones),
         address: mergeContactAddress(state.draft.contact.address.trim(), state.draft.contact.hours.trim()),
       },
       faq: (state.draft.faq || []).filter((f) => f?.q && f?.a).slice(0, 6),
@@ -676,6 +681,7 @@ function syncToServer(options = {}) {
 
 function scheduleServerSync() {
   saveLocalState();
+  if (state.step === 4 && !state.editMode) updateChecklistBanner();
   schedulePreview();
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
@@ -947,6 +953,11 @@ async function refreshPayoutAccountStatus() {
 async function publishStoreNow() {
   if (state.publishing) return;
   if (!state.editMode) {
+    const zones = state.draft.contact.delivery_zones || [];
+    if (validDeliveryZones(zones).length !== zones.length) {
+      toast("Completa cada zona con un CP o una dirección y su radio.");
+      return;
+    }
     const clabeCheck = validateClabe(state.payoutInput.clabe);
     if (!clabeCheck.empty && !clabeCheck.valid) {
       state.step = 4;
@@ -1189,6 +1200,7 @@ function renderStep1() {
  * ---------------------------------------------------------------------------------- */
 
 const PROFILE_PHOTO_META = {
+  product: { title: "Foto de catálogo", uploadRole: "product", square: true, alt: "Foto de catálogo" },
   logo: {
     title: "Foto de perfil", help: "Se ve junto al nombre de tu tienda.", uploadRole: "logo", square: true, alt: "Foto de perfil de tu tienda", short: "Perfil",
     // Recomendaciones ⓘ honestas: el marco del recorte es cuadrado y el editor
@@ -1332,11 +1344,32 @@ function resetProfileCrop() {
   applyCropToStage();
 }
 
+async function editCatalogPhoto(photo, apply) {
+  if (state.profileCrop) return;
+  const decoded = typeof photo === "string"
+    ? await decodeUrlForCrop(photo)
+    : await preparePhotoForCrop("product", photo);
+  if (!decoded?.w || state.profileCrop) {
+    if (!decoded?.w) toast("No pudimos abrir esta foto.");
+    return;
+  }
+  const dialog = h("dialog", { class: "catalog-photo-dialog", "aria-label": "Encuadre de foto" });
+  state.profileCrop = { role: "product", src: decoded.src, w: decoded.w, h: decoded.h,
+    zoom: 1, tx: 0, ty: 0, saving: false, dialog, apply };
+  dialog.append(renderCropEditor());
+  dialog.addEventListener("cancel", e => { e.preventDefault(); cancelProfileCrop(); });
+  document.body.append(dialog);
+  dialog.showModal();
+  applyCropToStage();
+  $("#crop-stage")?.focus();
+}
+
 function cancelProfileCrop() {
   const crop = state.profileCrop;
   if (typeof crop?.src === "string" && crop.src.startsWith("blob:")) URL.revokeObjectURL(crop.src);
   state.profileCrop = null;
-  renderStep();
+  if (crop?.dialog) crop.dialog.remove();
+  else renderStep();
 }
 
 /** Guarda el recorte visible: recorta los píxeles reales y lo sube como foto final. */
@@ -1363,6 +1396,11 @@ async function saveProfileCrop() {
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, asPng ? "image/png" : "image/jpeg", asPng ? undefined : 0.88));
     if (!blob) throw new Error("recorte vacío");
     const file = new File([blob], asPng ? "recorte.png" : "recorte.jpg", { type: asPng ? "image/png" : "image/jpeg" });
+    if (crop.apply) {
+      await crop.apply(file);
+      if (state.profileCrop === crop) cancelProfileCrop();
+      return;
+    }
     const uploaded = await handleImageFile(file, PROFILE_PHOTO_META[crop.role].uploadRole);
     if (!uploaded) throw new Error("no se pudo subir el recorte");
     pushUndoSnapshot();
@@ -1985,10 +2023,7 @@ function hoursEditor(contact, { inputId, onChange }) {
 /** Panel Perfil: fotos + los datos públicos que de verdad muestra la tienda. */
 
 /** Versión para mostrar en confirmaciones: completa con lada («+52 55 …») o tal cual. */
-function whatsappDisplay(contact) {
-  const wa = whatsappFullNumber(contact?.whatsapp, contact?.whatsapp_country);
-  return wa ? "+" + wa : (cleanWhatsAppDigits(contact?.whatsapp || "") || "No indicado");
-}
+
 
 /* ---------- Alerta de festivos fijos (plus de Diego) --------------------
  * Una semana antes de cada festivo fijo del calendario mexicano, el negocio
@@ -2113,46 +2148,6 @@ function holidayAlertCard(contact, { onChange } = {}) {
   );
 }
 
-/** Campo WhatsApp con país: se elige la lada y se escribe el número local;
- *  la lada se antepone sola al armar el enlace del chat. */
-function whatsappField(contact, { phoneId, countryId, onChange }) {
-  const current = contact.whatsapp_country || WHATSAPP_DEFAULT_COUNTRY;
-  const country = whatsappCountry(current);
-  return h("div", { class: "field" },
-    h("label", { for: phoneId }, "WhatsApp (lada y país)"),
-    h("div", { class: "wa-country-row" },
-      h("select", {
-        id: countryId,
-        class: "input select",
-        "aria-label": "País de tu WhatsApp",
-        onchange: (e) => {
-          contact.whatsapp_country = e.target.value;
-          const input = document.getElementById(phoneId);
-          if (input) input.placeholder = `Ej. ${whatsappCountry(contact.whatsapp_country).example}`;
-          onChange?.();
-        },
-      },
-        ...WHATSAPP_COUNTRIES.map((c) =>
-          h("option", { value: c.id, selected: c.id === current }, `${c.label} +${c.cc}`),
-        ),
-      ),
-      h("input", {
-        id: phoneId,
-        class: "input",
-        type: "tel",
-        inputmode: "tel",
-        maxlength: 16,
-        placeholder: `Ej. ${country.example}`,
-        value: contact.whatsapp || "",
-        oninput: (e) => {
-          contact.whatsapp = e.target.value;
-          onChange?.();
-        },
-      }),
-    ),
-    h("p", { class: "field-hint" }, "Elige tu país y escribe tu número sin la lada internacional: se agrega sola al abrir el chat."),
-  );
-}
 function renderEditProfile() {
   const d = state.draft;
   const bind = (setter) => (e) => { setter(e.target.value); scheduleServerSync(); };
@@ -2344,7 +2339,6 @@ function renderStep2() {
  * (catalog_suggestions.js): NADA se aplica solo, cada «Usar» es un clic
  * explícito del comerciante.
  * ---------------------------------------------------------------------- */
-const PRODUCT_CATEGORY_OTHER = "__otra__";
 const PRODUCT_CATEGORY_LABELS = CATEGORIES.map((c) => c.label);
 // Variantes típicas por subcategoría/categoría de la taxonomía: solo donde
 // el giro de verdad las usa. Nada fuera del estante, nada inventado.
@@ -2377,6 +2371,7 @@ function renderProductEditorForm() {
       description: existing?.description || "",
       variants: existing?.variants?.[0]?.options?.join(", ") || "",
       image: existing?.image_url || "",
+      gallery: [...(existing?.image_urls || (existing?.image_url ? [existing.image_url] : []))],
       pickup: existing?.shippable === false,
       stock: Number.isInteger(existing?.stock_qty) ? String(existing.stock_qty) : "",
       condition: existing?.condition === "usado" ? "usado" : "nuevo",
@@ -2386,10 +2381,10 @@ function renderProductEditorForm() {
   const editMode = state.editMode;
   let tempImage = pd.image;
 
-  const nameInp = h("input", { id: "p-name", class: "input", placeholder: "Ej. 4 tacos al pastor", value: pd.name, oninput: (e) => { pd.name = e.target.value; paintSuggestions(); } });
+  const nameInp = h("input", { id: "p-name", class: "input", required: !editMode, minlength: 2, placeholder: "Ej. 4 tacos al pastor", value: pd.name, oninput: (e) => { pd.name = e.target.value; paintSuggestions(); } });
   const priceInp = h("input", {
     id: "p-price",
-    class: "input",
+    class: "input", required: !editMode,
     inputmode: "decimal",
     placeholder: "Ej. 85 o 0.01",
     value: pd.price,
@@ -2399,52 +2394,18 @@ function renderProductEditorForm() {
   // Un valor heredado que no calce con ningún estante queda en «Otra…»
   // visible en el campo de texto: sin pérdida, siempre editable.
   const initialCat = String(pd.category || "");
-  const catIsPreset = PRODUCT_CATEGORY_LABELS.includes(initialCat);
-  const catCustomInp = h("input", {
-    id: "p-cat-custom",
-    class: "input",
-    "aria-label": "Otra categoría (escríbela)",
-    placeholder: "Escribe tu categoría",
-    maxlength: 40,
-    value: catIsPreset ? "" : initialCat,
-    hidden: !initialCat || catIsPreset,
-    oninput: (e) => { pd.category = e.target.value; },
-  });
+  const categoryOptions = [...PRODUCT_CATEGORY_LABELS, "Otra"];
+  if (editMode && initialCat && !categoryOptions.includes(initialCat)) categoryOptions.push(initialCat);
+  const normalizeCategory = (value) => categoryOptions.includes(value) ? value : "Otra";
   const catSel = h("select", {
-    id: "p-cat",
-    class: "input",
-    onchange: (e) => {
-      const v = e.target.value;
-      if (v === PRODUCT_CATEGORY_OTHER) {
-        catCustomInp.hidden = false;
-        pd.category = catCustomInp.value;
-        catCustomInp.focus();
-      } else {
-        catCustomInp.hidden = true;
-        catCustomInp.value = "";
-        pd.category = v;
-      }
-      paintSuggestions();
-    },
+    id: "p-cat", class: "input", required: !editMode,
+    onchange: (e) => { pd.category = e.target.value; pd.categoryChosen = true; paintSuggestions(); },
   },
-    h("option", { value: "", selected: !initialCat }, "Sin categoría"),
-    ...PRODUCT_CATEGORY_LABELS.map((label) => h("option", { value: label, selected: initialCat === label }, label)),
-    h("option", { value: PRODUCT_CATEGORY_OTHER, selected: Boolean(initialCat) && !catIsPreset }, "Otra (la escribo yo)"),
+    h("option", { value: "", selected: !initialCat }, "Selecciona una categoría"),
+    ...categoryOptions.map((label) => h("option", { value: label, selected: !!initialCat && normalizeCategory(initialCat) === label }, label)),
   );
-  const readCategory = () => (catSel.value === PRODUCT_CATEGORY_OTHER ? catCustomInp.value : catSel.value);
-  const setCategory = (value) => {
-    const v = String(value || "").trim();
-    pd.category = v;
-    if (PRODUCT_CATEGORY_LABELS.includes(v)) {
-      catSel.value = v;
-      catCustomInp.hidden = true;
-      catCustomInp.value = "";
-    } else {
-      catSel.value = PRODUCT_CATEGORY_OTHER;
-      catCustomInp.hidden = false;
-      catCustomInp.value = v;
-    }
-  };
+  const readCategory = () => catSel.value;
+  const setCategory = (value) => { catSel.value = normalizeCategory(value); pd.category = catSel.value; };
   const descInp = h("textarea", { id: "p-desc", class: "textarea", placeholder: "Cuenta brevemente qué incluye o de qué está hecho (opcional)", value: pd.description, oninput: (e) => { pd.description = e.target.value; paintSuggestions(); } });
   const varsInp = h("input", { id: "p-vars", class: "input", placeholder: "Ej. Chico, Mediano, Grande", value: pd.variants, oninput: (e) => { pd.variants = e.target.value; } });
   const pickupChk = h("input", { type: "checkbox", id: "p-pickup", checked: pd.pickup, onchange: (e) => { pd.pickup = e.target.checked; } });
@@ -2462,6 +2423,9 @@ function renderProductEditorForm() {
       tagline: state.draft.tagline || "",
     });
     const rows = [];
+    if (!editMode && isNew && !pd.categoryChosen && pd.name.trim().length >= 2) {
+      setCategory(sg.category || "Otra");
+    }
     const currentCat = String(pd.category || "").trim();
     if (sg.category && PRODUCT_CATEGORY_LABELS.includes(sg.category) && sg.category !== currentCat) {
       const detail = sg.subcategory && sg.subcategory !== sg.category ? ` — ${sg.subcategory}` : "";
@@ -2495,7 +2459,7 @@ function renderProductEditorForm() {
 
   const stockInp = h("input", {
     id: "p-stock",
-    class: "input",
+    class: "input", required: !editMode && pd.kind === "product",
     inputmode: "numeric",
     placeholder: "Ej. 12 (vacío = sin límite)",
     value: pd.stock,
@@ -2505,7 +2469,7 @@ function renderProductEditorForm() {
     ...PRODUCT_CONDITIONS.map((c) => h("option", { value: c.id, selected: pd.condition === c.id }, c.label)),
   );
   const stockConditionHost = h("div", { class: "form-two stock-condition", id: "p-stock-condition", hidden: pd.kind === "service" },
-    h("div", { class: "field" }, h("label", { for: "p-stock" }, "Stock disponible (opcional)"), stockInp),
+    h("div", { class: "field" }, h("label", { for: "p-stock" }, editMode ? "Stock disponible (opcional)" : "🔒 Stock disponible"), stockInp),
     h("div", { class: "field" }, h("label", { for: "p-condition" }, "Condición"), conditionSel),
   );
   const pickupHost = h("label", { class: "check-line", hidden: pd.kind === "service" }, pickupChk, h("span", {}, "Solo para recoger en tienda o consumo en local"));
@@ -2522,7 +2486,7 @@ function renderProductEditorForm() {
         pickupHost.hidden = false;
         paintSuggestions();
       },
-    }), h("span", {}, "Producto (lleva stock y condición)")),
+    }), h("span", {}, "Producto")),
     h("label", { class: "check-line" }, h("input", {
       type: "radio",
       name: "p-kind",
@@ -2539,7 +2503,7 @@ function renderProductEditorForm() {
         pickupHost.hidden = true;
         paintSuggestions();
       },
-    }), h("span", {}, "Servicio (sin stock ni condición)")),
+    }), h("span", {}, "Servicio")),
   );
 
   const syncDraftFields = () => {
@@ -2557,47 +2521,31 @@ function renderProductEditorForm() {
     });
   };
 
+  const gallery = pd.gallery;
   const photoFile = h("input", {
-    type: "file",
+    type: "file", multiple: true, "aria-label": "Agregar fotos", hidden: true,
     accept: "image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif",
-    hidden: true,
     onchange: async (e) => {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      const url = await handleImageFile(f, "product");
-      if (url) {
-        tempImage = url;
+      const files = [...(e.target.files || [])];
+      e.target.value = "";
+      if (files.length + gallery.length > 10) { toast("Puedes agregar hasta 10 fotos."); return; }
+      photoFile.disabled = pd.photoUploading = true;
+      try {
+        for (const file of files) {
+          const url = await handleImageFile(file, "product");
+          if (state.productDraft !== pd) return;
+          if (url) gallery.push(url);
+        }
+        tempImage = gallery[0] || "";
         syncDraftFields();
         renderStep();
-        toast("Foto lista");
-      }
-    },
-  });
-  const imgUrlInp = h("input", {
-    id: "p-img-url",
-    class: "input",
-    type: "url",
-    placeholder: "https://…",
-    value: tempImage.startsWith("data:") ? "" : tempImage,
-    oninput: (e) => {
-      const v = e.target.value.trim();
-      if (!v || /^(\/media\/|https?:\/\/)/i.test(v)) {
-        tempImage = v;
-        pd.image = v;
-        const wrap = $("#p-thumb-wrap");
-        if (wrap) {
-          wrap.replaceChildren(
-            v
-              ? h("img", { class: "upload-thumb", src: v, alt: "Foto del producto" })
-              : h("span", { class: "field-help" }, "Una foto real del producto aumenta tus ventas."),
-          );
-        }
-      }
+      } finally { photoFile.disabled = pd.photoUploading = false; }
     },
   });
 
   const saveProduct = (e) => {
     e.preventDefault();
+    if (pd.photoUploading) { toast("Espera a que terminen de cargarse las fotos."); return; }
     const kind = normalizeOfferKind(pd.kind);
     const keepDraft = () => Object.assign(pd, {
       name: nameInp.value,
@@ -2628,9 +2576,9 @@ function renderProductEditorForm() {
       return;
     }
     const stockCheck = parseStockAmount(kind === "service" ? "" : stockInp.value);
-    if (!stockCheck.ok) {
+    if (!stockCheck.ok || (!editMode && kind === "product" && stockCheck.amount === null)) {
       keepDraft();
-      state.productError = stockCheck.error;
+      state.productError = stockCheck.error || "Escribe el stock disponible.";
       renderStep();
       requestAnimationFrame(() => $("#p-stock")?.focus());
       return;
@@ -2639,6 +2587,8 @@ function renderProductEditorForm() {
     pushUndoSnapshot();
     const existingSkus = state.draft.products.map((x) => x.sku).filter(Boolean);
     const nextItem = {
+      ...existing,
+      image_urls: [...gallery],
       sku: existing?.sku || generateSku(cleanName, state.draft.products.length, existingSkus),
       name: cleanName.slice(0, 80),
       price_cents: parsedPrice.cents,
@@ -2664,123 +2614,47 @@ function renderProductEditorForm() {
     toast(isNew ? (kind === "service" ? "Servicio agregado" : "Producto agregado") : "Ficha actualizada");
   };
 
-  const offQueryInp = h("input", {
-    id: "p-off-query",
-    class: "input",
-    placeholder: "Ej. leche lala",
-  });
-  const offStatus = h("span", { class: "field-help", id: "p-off-status", "aria-live": "polite" });
-  const offResults = h("div", { class: "off-results", id: "p-off-results" });
-  const applyOffItem = (item) => {
-    nameInp.value = item.name;
-    pd.name = item.name;
-    if (item.category) setCategory(item.category);
-    if (item.description && !descInp.value.trim()) { descInp.value = item.description; pd.description = item.description; }
-    if (item.image_url) {
-      tempImage = item.image_url;
-      pd.image = item.image_url;
-      imgUrlInp.value = item.image_url;
-      const wrap = $("#p-thumb-wrap");
-      if (wrap) wrap.replaceChildren(h("img", { class: "upload-thumb", src: item.image_url, alt: "Foto del producto" }));
-    }
-    offResults.replaceChildren();
-    offStatus.textContent = `Cargado desde Open Food Facts (${item.name}). Solo ajusta el precio.`;
-    priceInp.focus();
-    paintSuggestions();
-  };
-  const offSearchBtn = h("button", {
-    type: "button",
-    class: "btn-secondary btn-sm",
-    onclick: async () => {
-      const q = offQueryInp.value.trim();
-      if (q.length < 2) { offStatus.textContent = "Escribe un código de barras o al menos 2 letras."; return; }
-      offSearchBtn.disabled = true;
-      offStatus.textContent = "Buscando en Open Food Facts…";
-      offResults.replaceChildren();
-      try {
-        const isBarcode = /^\d{8,14}$/.test(q);
-        const url = isBarcode
-          ? `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(q)}.json?fields=code,product_name,product_name_es,generic_name,generic_name_es,brands,quantity,categories,image_front_small_url,image_front_url,image_small_url,image_url`
-          : `https://mx.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=4&fields=code,product_name,product_name_es,generic_name,generic_name_es,brands,quantity,categories,image_front_small_url,image_front_url,image_small_url,image_url`;
-        const res = await fetch(url, { headers: { accept: "application/json" } });
-        if (!res.ok) throw new Error("No se pudo consultar Open Food Facts.");
-        const data = await res.json();
-        const items = isBarcode
-          ? [parseOpenFoodFactsProduct(data?.product)].filter(Boolean)
-          : (Array.isArray(data?.products) ? data.products.map(parseOpenFoodFactsProduct).filter(Boolean).slice(0, 4) : []);
-        if (!items.length) {
-          offStatus.textContent = "No encontramos coincidencias. Puedes escribir el producto manualmente.";
-          return;
-        }
-        if (items.length === 1) { applyOffItem(items[0]); return; }
-        offStatus.textContent = `Encontramos ${items.length} productos — toca uno para rellenar nombre y foto:`;
-        offResults.replaceChildren(...items.map((it) =>
-          h("button", { type: "button", class: "off-item", onclick: () => applyOffItem(it) },
-            it.image_url ? h("img", { src: it.image_url, alt: "", class: "off-thumb", referrerpolicy: "no-referrer" }) : h("span", { class: "off-thumb-ph", "aria-hidden": "true" }, "—"),
-            h("span", { class: "off-meta" }, h("strong", {}, it.name), h("small", {}, it.category)),
-          ),
-        ));
-      } catch {
-        offStatus.textContent = "No pudimos conectar con Open Food Facts ahora. Puedes llenar los campos a mano.";
-      } finally {
-        offSearchBtn.disabled = false;
-      }
-    },
-  }, "Buscar");
-
   return h("form", { class: "product-form", onsubmit: saveProduct },
     h("strong", {}, isNew ? (pd.kind === "service" ? "Nuevo servicio" : "Nuevo producto") : `Editando: ${existing?.name || "Producto"}`),
     state.productError ? h("div", { class: "input-error", role: "alert" }, state.productError) : null,
-    h("div", { class: "field" },
-      h("label", {}, "¿Qué vas a guardar?"),
-      kindRadios,
-    ),
-    editMode ? null : h("div", { class: "field off-box" },
-      h("label", { for: "p-off-query" }, "Autocompletar con Open Food Facts (abarrotes / código de barras · opcional)"),
-      h("div", { class: "off-row" }, offQueryInp, offSearchBtn),
-      offStatus,
-      offResults,
-    ),
+    editMode ? h("div", { class: "field" }, kindRadios) : null,
     h("div", { class: "form-two" },
-      h("div", { class: "field" }, h("label", { for: "p-name" }, "Nombre"), nameInp),
-      h("div", { class: "field" }, h("label", { for: "p-price" }, "Precio ($ MXN)"), priceInp),
+      h("div", { class: "field" }, h("label", { for: "p-name" }, editMode ? "Nombre" : "🔒 Nombre"), nameInp),
+      h("div", { class: "field" }, h("label", { for: "p-price" }, editMode ? "Precio ($ MXN)" : "🔒 Precio ($ MXN)"), priceInp),
     ),
     suggBox,
     h("div", { class: "form-two" },
-      h("div", { class: "field" }, h("label", { for: "p-cat" }, "Categoría (opcional)"), catSel, catCustomInp),
+      h("div", { class: "field" }, h("label", { for: "p-cat" }, editMode ? "Categoría" : "🔒 Categoría"), catSel),
       h("div", { class: "field" }, h("label", { for: "p-vars" }, "Variantes (opcional)"), varsInp,
         h("span", { class: "field-help" }, "Tallas, sabores, colores o presentaciones, separadas por comas.")),
     ),
     h("div", { class: "field" }, h("label", { for: "p-desc" }, "Descripción corta (opcional)"), descInp),
     stockConditionHost,
     h("div", { class: "field" },
-      h("label", {}, pd.kind === "service" ? "Foto del servicio (opcional)" : "Foto del producto (opcional)"),
-      h("div", { class: "upload-card" },
-        h("div", { id: "p-thumb-wrap" },
-          tempImage
-            ? h("img", { class: "upload-thumb", src: tempImage, alt: "Foto de la ficha" })
-            : h("span", { class: "field-help" }, editMode ? "Sube una foto desde tu dispositivo; también puedes guardar sin foto." : "Sube una foto o pega un enlace para lucir este producto."),
-        ),
-        photoFile,
-        h("div", { class: "upload-actions" },
-          h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => photoFile.click() }, tempImage ? "Cambiar foto" : "Subir foto"),
-          tempImage ? h("button", {
-            type: "button",
-            class: "btn-danger btn-sm",
-            onclick: () => {
-              tempImage = "";
-              syncDraftFields();
-              renderStep();
-            },
-          }, "Quitar") : null,
-        ),
-        editMode ? h("span", { class: "field-help" }, "JPG, PNG, WebP o HEIC/HEIF · máximo 5 MB.") : imgUrlInp,
-      ),
-    ),
+      h("label", {}, "Fotos (" + gallery.length + "/10)"),
+      photoFile,
+      h("ul", { class: "batch-photo-list" }, ...gallery.map((url, index) => h("li", {},
+        h("img", { class: "upload-thumb", src: url, alt: "Foto " + (index + 1) }),
+        h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => editCatalogPhoto(url, async (file) => {
+          const updated = await handleImageFile(file, "product");
+          if (!updated) throw new Error("No se pudo guardar la foto.");
+          if (state.productDraft !== pd) return;
+          gallery[index] = updated;
+          tempImage = gallery[0];
+          syncDraftFields();
+          renderStep();
+        }) }, "Editar encuadre"),
+        h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => {
+          gallery.splice(index, 1);
+          tempImage = gallery[0] || "";
+          syncDraftFields();
+          renderStep();
+        } }, "Quitar")))),
+      gallery.length < 10 ? h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => photoFile.click() }, "Agregar fotos") : null),
     pickupHost,
     h("div", { class: "upload-actions" },
       h("button", { type: "submit", class: "btn-primary" }, isNew ? (pd.kind === "service" ? "Guardar servicio" : "Guardar producto") : "Guardar cambios"),
-      h("button", { type: "button", class: "btn-secondary", onclick: () => { state.editingProductIdx = null; state.productError = ""; state.newOfferKind = "product"; renderStep(); } }, "Cancelar"),
+      h("button", { type: "button", class: "btn-secondary", onclick: () => { state.editingProductIdx = null; state.productError = ""; state.newOfferKind = "product"; renderAll(); } }, "Cancelar"),
     ),
   );
 }
@@ -2792,20 +2666,16 @@ function wizardCatalogButtons() {
     state.editingProductIdx = -1;
     state.productDraft = null;
     state.productError = "";
-    renderStep();
+    renderAll();
     $("#p-name")?.focus();
   };
   const openBatch = (kind) => runImportHandler(async () => {
-    if (!state.config.catalog_batch) {
-      toast("La carga por lote requiere la versión actual del servidor.", "error");
-      return;
-    }
     if (!state.siteId && !await syncToServer({ createIfMissing: true })) {
       toast("Escribe el nombre de tu tienda antes de cargar publicaciones.", "error");
       return;
     }
     wizardBatchKind = kind;
-    renderStep();
+    renderAll();
     $("#cargar-panel .batch-item input")?.focus();
   });
   const button = (label, kind, many, onclick, id) => h("button", {
@@ -2829,7 +2699,13 @@ function renderStep3() {
     h("div", { class: "step-head" }, h("h1", { tabindex: "-1" }, "Producto/Servicio")),
     !editing ? wizardCatalogButtons() : null,
     editing ? renderProductEditorForm() : null,
-    batch,
+    batch ? h("section", { "aria-label": wizardBatchKind === "PRODUCT" ? "Agregar productos" : "Agregar servicios" },
+      batch,
+      h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => {
+        catalogImportWidgets.delete(wizardBatchKind);
+        wizardBatchKind = null;
+        renderAll();
+      } }, "Cancelar lote")) : null,
     products.length === 0 && !editing && !batch
       ? h("p", { class: "field-help" }, "Tu catálogo todavía está vacío.")
       : h("div", { class: "product-list" },
@@ -2948,7 +2824,7 @@ function renderEditProducts() {
   return h("div", { class: "step-container edit-panel" },
     h("div", { class: "step-head" },
       h("h1", { tabindex: "-1" }, "Productos y servicios"),
-      h("p", {}, "Edita una ficha a la vez; si tienes muchos productos, «Cargar varios» los sube de golpe con una plantilla de Excel. Los productos llevan stock y condición (nuevo o usado); los servicios no. Puedes guardar una ficha sin foto."),
+      h("p", {}, "Edita una ficha o agrega varias al catálogo."),
     ),
     h("div", { class: "product-toolbar" },
       h("button", {
@@ -3171,16 +3047,59 @@ function renderEditPayment() {
   );
 }
 
+function renderChecklistItems(check) {
+  return [
+    h("h2", {}, "Lista antes de publicar (" + check.requiredDone + " de " + check.totalRequired + ")"),
+    h("ul", { class: "checklist" }, ...check.items.map(item => h("li", { class: "check-item" },
+      h("span", { class: "check-label" }, item.label),
+      item.done ? h("span", { class: "check-state ok" }, "Listo")
+        : item.required ? h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => {
+          state.step = item.step;
+          renderAll();
+          window.scrollTo(0, 0);
+        } }, "🔒 Completar") : null))),
+  ];
+}
+
+function deliveryZonesEditor(contact) {
+  const zones = contact.delivery_zones ??= [];
+  const zoneInputs = zones.map((zone, index) => {
+    const bind = (key) => e => {
+      zone[key] = e.target.value;
+      scheduleServerSync();
+    };
+    const setType = e => { zone.kind = e.target.value; scheduleServerSync(); renderStep(); };
+    return h("fieldset", { class: "card-box" },
+      h("legend", {}, "Zona " + (index + 1)),
+      h("div", { class: "form-two" },
+        h("label", { class: "field" }, "Punto de partida",
+          h("select", { class: "input", "aria-label": "Punto de partida", onchange: setType },
+            h("option", { value: "address", selected: zone.kind === "address" }, "Dirección o colonia"),
+            h("option", { value: "postal", selected: zone.kind === "postal" }, "Código postal"))),
+        h("label", { class: "field" }, zone.kind === "postal" ? "CP de 5 dígitos" : "Dirección o colonia",
+          h("input", { class: "input", value: zone.center, maxlength: zone.kind === "postal" ? 5 : 100,
+            inputmode: zone.kind === "postal" ? "numeric" : "text", oninput: bind("center") })),
+        h("label", { class: "field" }, zone.kind === "postal" ? "Radio en km (opcional)" : "Radio en km",
+          h("input", { class: "input", type: "number", min: 0.1, step: 0.1, max: 100, value: zone.radius_km, oninput: bind("radius_km") }))),
+      h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => { zones.splice(index, 1); scheduleServerSync(); renderStep(); } }, "Quitar zona"));
+  });
+  return h("div", { class: "field" },
+    h("label", { for: "f-addr" }, "Dirección del negocio"),
+    h("input", { id: "f-addr", class: "input", maxlength: 120, value: contact.address,
+      oninput: e => { contact.address = e.target.value; scheduleServerSync(); } }),
+    h("h3", {}, "Zonas de entrega"),
+    ...zoneInputs,
+    zones.length < 10 ? h("button", { type: "button", class: "btn-secondary", onclick: () => {
+      zones.push({ kind: "postal", center: "", radius_km: "" });
+      saveLocalState();
+      renderStep();
+    } }, "Agregar zona de entrega") : null);
+}
+
 function renderStep4() {
   const d = state.draft;
   const check = computePublishChecklist(d);
   const canLivePublish = Boolean(state.account?.token || state.config.dev_signup);
-
-  const paymentExplain = state.config.payments_mode === "live"
-    ? "Cobro con CoDi / Pey disponible: Pey procesa el pago e ISyMarket no retiene el dinero."
-    : state.config.payments_mode === "fixture"
-      ? "Pedidos por WhatsApp activos desde hoy. También tienes disponible el simulador de cobros CoDi para probar cómo pagan tus clientes."
-      : "Tus clientes pueden ver tu catálogo y enviarte su pedido directo a tu WhatsApp para pagar al entregar o por transferencia.";
 
   const tokenInput = h("input", { id: "f-token", class: "input", placeholder: "Pega tu clave de acceso (ism_...)" });
 
@@ -3219,32 +3138,16 @@ function renderStep4() {
   return h("div", { class: "step-container" },
     h("div", { class: "step-head" },
       h("h1", { tabindex: "-1" }, "Contacto y publicación"),
-      h("p", {}, "Pon tu WhatsApp para recibir pedidos, revisa que todo esté completo y publica tu página con un botón."),
     ),
 
     publishedCard,
     state.publishError ? h("div", { class: "card-box", role: "alert" }, h("strong", {}, state.publishError), h("button", { type: "button", class: "btn-secondary", onclick: publishStoreNow }, "Reintentar")) : null,
 
     h("div", { class: "card-box" },
-      h("h2", {}, "¿Cómo te contactan tus clientes?"),
-      whatsappField(d.contact, {
-        phoneId: "f-wa",
-        countryId: "f-wa-country",
-        onChange: () => { scheduleServerSync(); updateChecklistBanner(); renderGuideOverlay(); },
-      }),
+      h("h2", {}, "Ubicación y horario"),
       holidayAlertCard(d.contact, { onChange: () => scheduleServerSync() }),
       hoursEditor(d.contact, { inputId: "f-hours", onChange: () => scheduleServerSync() }),
-      h("div", { class: "field" },
-        h("label", { for: "f-addr" }, "Dirección, colonia o zona de entrega (opcional)"),
-        h("input", {
-          id: "f-addr",
-          class: "input",
-          placeholder: "Ej. Colonia Centro, 3 km",
-          value: d.contact.address,
-          oninput: (e) => { state.draft.contact.address = e.target.value; scheduleServerSync(); },
-        }),
-      ),
-      h("p", { class: "field-help" }, paymentExplain),
+      deliveryZonesEditor(d.contact),
     ),
 
     (() => {
@@ -3254,7 +3157,7 @@ function renderStep4() {
         ? (clabeStatus.valid ? `CLABE válida (terminación ••••${clabeStatus.last4})` : clabeStatus.error)
         : (state.payoutSummary?.configured
             ? `Cuenta activa en Paso 4: ${state.payoutSummary.clabe_last4 && state.payoutSummary.clabe_last4 !== "••••" ? `CLABE ••••${state.payoutSummary.clabe_last4}` : `Cuenta Pey ${state.payoutSummary.pey_bank_account_id}`}${state.payoutSummary.holder_name ? ` · ${state.payoutSummary.holder_name}` : ""} · ${state.payoutSummary.codi_status === "ACTIVE" ? (state.config.payments_mode === "live" ? "Activa en Pey" : "Lista en modo fixture") : "Pendiente de validación Banxico"}`
-            : "Opcional: puedes publicar hoy con pedidos por WhatsApp y agregar tu CLABE después.");
+            : "Puedes agregar tu CLABE después de publicar.");
       const hintNode = h("p", { id: "f-clabe-hint", class: "field-help" }, hintText);
       return h("div", { class: "card-box", id: "payout-account-box" },
         h("h2", {}, "¿A qué cuenta cae el dinero? (CoDi / Pey · opcional)"),
@@ -3278,7 +3181,7 @@ function renderStep4() {
                 const c = validateClabe(e.target.value);
                 hintNode.textContent = !c.empty
                   ? (c.valid ? `CLABE válida (terminación ••••${c.last4})` : c.error)
-                  : "Opcional: puedes publicar hoy con pedidos por WhatsApp y agregar tu CLABE después.";
+                  : "Puedes agregar tu CLABE después de publicar.";
                 if (c.valid && !c.empty) scheduleServerSync();
               },
             }),
@@ -3321,27 +3224,17 @@ function renderStep4() {
         : "Se hará pública esta información:"),
       h("ul", { class: "publish-confirm-list" },
         h("li", {}, `Negocio: ${d.name || "Sin nombre"}`),
+        d.contact.address ? h("li", {}, "Dirección: " + d.contact.address) : null,
+        d.contact.delivery_zones?.length ? h("li", {}, "Zonas de entrega: " + d.contact.delivery_zones.length) : null,
         h("li", {}, state.config.browser_demo
           ? "Disponible en esta sesión después de publicar"
           : `URL: ${state.publishedUrl || publishedStoreUrl(slugifyStoreName(d.name || "mi-tienda"))}`),
-        h("li", {}, `WhatsApp: ${whatsappDisplay(d.contact)}`),
         h("li", {}, `Cuenta destino CoDi/Pey (privada, 0% custodia): ${!validateClabe(state.payoutInput.clabe).empty && validateClabe(state.payoutInput.clabe).valid ? `CLABE ••••${validateClabe(state.payoutInput.clabe).last4}` : state.payoutSummary?.configured ? (state.payoutSummary.clabe_last4 && state.payoutSummary.clabe_last4 !== "••••" ? `CLABE ••••${state.payoutSummary.clabe_last4}` : `Cuenta Pey ${state.payoutSummary.pey_bank_account_id}`) : "Pendiente (pedidos por WhatsApp)"}`),
       ),
       h("div", { class: "upload-actions" }, h("button", { type: "button", class: "btn-primary", onclick: publishStoreNow }, "Sí, publicar"), h("button", { type: "button", class: "btn-secondary", onclick: () => { state.publishConfirmOpen = false; renderAll(); } }, "Cancelar")),
     ) : null,
     h("div", { class: "card-box", id: "publish-checklist-box" },
-      h("h2", {}, `Lista antes de publicar (${check.requiredDone} de ${check.totalRequired} esenciales)`),
-      h("ul", { class: "checklist" },
-        ...check.items.map((item) =>
-          h("li", { class: "check-item" },
-            h("span", { class: "check-label" }, item.label),
-            item.done
-              ? h("span", { class: "check-state ok" }, "Listo")
-              : h("button", { type: "button", class: "btn-secondary btn-sm", onclick: () => { state.step = item.step; renderAll(); } }, "Completar"),
-          ),
-        ),
-      ),
-      h("p", { class: "field-help" }, "Tus cambios se guardan solos. Nadie verá tu página hasta que presiones Publicar."),
+      h("div", { id: "publish-checklist-content" }, ...renderChecklistItems(check)),
       h("div", { class: "upload-actions" },
         h("button", {
           type: "button",
@@ -3387,6 +3280,7 @@ function renderStep4() {
 
 function updateChecklistBanner() {
   const check = computePublishChecklist(state.draft);
+  $("#publish-checklist-content")?.replaceChildren(...renderChecklistItems(check));
   const topBtn = $("#top-publish-cta");
   if (topBtn) {
     topBtn.textContent = state.editMode ? "Ver mi tienda" : state.published ? "Ver publicada" : "Publicar mi página";
@@ -3494,7 +3388,7 @@ function renderChrome() {
     }
     if (next) {
       next.hidden = state.step >= 4;
-      next.textContent = ["", "Elegir estilo", "Ir al catálogo", "Revisar mi tienda"][state.step];
+      next.textContent = state.step === 3 && (state.editingProductIdx !== null || wizardBatchKind) ? "🔒 Revisar mi tienda" : ["", "Elegir estilo", "Ir al catálogo", "Revisar mi tienda"][state.step];
     }
     const guideBtn = $("#guide-toggle-btn");
     if (guideBtn) guideBtn.hidden = false;
@@ -3704,6 +3598,7 @@ async function hydrateExistingSite(siteId) {
         whatsapp: waParts.local,
         whatsapp_country: waParts.country || WHATSAPP_DEFAULT_COUNTRY,
         address,
+        delivery_zones: sp.contact?.delivery_zones || [],
         hours,
         email: sp.contact?.email || "",
         phone: sp.contact?.phone || "",
@@ -3873,6 +3768,15 @@ async function boot() {
 
   // Enter the next panel at its heading, even from the bottom of a long form.
   const goToStep = (step) => {
+    if (step > 3 && wizardBatchKind) {
+      toast("Guarda o cancela el lote antes de continuar.");
+      return;
+    }
+    if (step > 3 && state.editingProductIdx !== null) {
+      const form = $(".product-form");
+      if (form?.reportValidity()) toast("Guarda o cancela la ficha antes de continuar.");
+      return;
+    }
     state.step = step;
     renderAll();
     $(".step-head h1")?.focus({ preventScroll: true });

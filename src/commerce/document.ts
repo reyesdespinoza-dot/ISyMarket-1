@@ -1186,10 +1186,14 @@ function renderNodeHtml(
       }
       if (ph) links.push(`<a class="ism-btn-ghost" href="tel:${esc(ph)}">${esc(ph)}</a>`);
       if (em) links.push(`<a class="ism-btn-ghost" href="mailto:${esc(em)}">${esc(em)}</a>`);
+      const zones = spec.contact.delivery_zones ?? [];
+      const localCoverage = zones.length
+        ? "<p>Zonas de entrega</p><ul>" + zones.map(zone => "<li>" + esc((zone.radius_km ? zone.radius_km + " km desde " : "") + (zone.kind === "postal" ? "CP " : "") + zone.center) + "</li>").join("") + "</ul>"
+        : "";
       const shipNote = spec.shipping?.delivery_enabled
         ? `<p class="ism-muted">Envío a domicilio disponible${spec.shipping.zones?.length ? ` (${esc(spec.shipping.zones.join(", "))})` : ""}${spec.shipping.notes ? ` · ${esc(spec.shipping.notes)}` : ""}</p>`
         : "";
-      return `<section id="contacto" class="ism-contact" ${attrs}><h2 data-edit-field="heading">${esc(p.heading || "Contacto")}</h2>${addr ? `<p>${esc(addr)}</p>` : ""}${shipNote}<div class="ism-actions">${links.join("")}</div></section>`;
+      return `<section id="contacto" class="ism-contact" ${attrs}><h2 data-edit-field="heading">${esc(p.heading || "Contacto")}</h2>${addr ? `<p>${esc(addr)}</p>` : ""}${localCoverage}${shipNote}<div class="ism-actions">${links.join("")}</div></section>`;
     }
     case "footer":
       return `<footer class="ism-footer" ${attrs}><p data-edit-field="line"><strong>${esc(p.line || `${spec.name} — ISyMarket`)}</strong></p><p class="ism-muted" data-edit-field="note">${esc(p.note || "Pagos con CoDi, confirmados por Pey. ISyMarket no guarda tu dinero.")}</p></footer>`;
