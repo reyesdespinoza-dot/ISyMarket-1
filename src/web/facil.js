@@ -162,11 +162,15 @@ function toast(msg, kind = "") {
   toastTimer = setTimeout(() => el.classList.remove("show"), kind === "error" ? 6000 : 3000);
 }
 
-function loadLocalState() {
+function loadLocalState(requestedSite, fromCodia) {
+  let studioForSite = null;
   try {
     const studioRaw = JSON.parse(localStorage.getItem(STUDIO_STORE_KEY) || "null");
     if (studioRaw?.account?.token) state.account = studioRaw.account;
     if (studioRaw?.activeSiteId) state.siteId = studioRaw.activeSiteId;
+    if (fromCodia && requestedSite && studioRaw?.activeSiteId === requestedSite && studioRaw.account?.token) {
+      studioForSite = studioRaw.account;
+    }
   } catch {}
   // Sesión de la portada (/entrar · app.js): «ism.current» + «ism.accounts».
   // Adopción aditiva: si hay una sesión activa, el editor carga el sitio de ESA
@@ -174,18 +178,20 @@ function loadLocalState() {
   try {
     const handle = localStorage.getItem("ism.current") || "";
     const cur = handle ? (JSON.parse(localStorage.getItem("ism.accounts") || "{}") || {})[handle] : null;
-    if (cur?.token && (!state.account || state.account.handle !== handle)) {
+    if (cur?.token && state.account?.token !== cur.token) {
       let name = handle;
       try {
         const meta = JSON.parse(localStorage.getItem("ism.accountMeta") || "{}") || {};
         name = meta?.[handle]?.providerName || (state.account?.handle === handle ? state.account.name : handle);
       } catch {}
-      state.account = { handle, name, token: cur.token, providerId: cur.id || state.account?.providerId || "" };
+      state.account = { handle, name, token: cur.token, providerId: cur.id || (state.account?.handle === handle ? state.account.providerId : "") };
     }
   } catch {}
 
   try {
+    if (studioForSite && studioForSite.token !== state.account?.token) state.codiaAccount = studioForSite;
     const draftRaw = JSON.parse(localStorage.getItem(FACIL_DRAFT_KEY) || "null");
+    if (requestedSite && draftRaw?.siteId !== requestedSite) return false;
     if (draftRaw && typeof draftRaw === "object") {
       if (draftRaw.draft) state.draft = { ...state.draft, ...draftRaw.draft, contact: { ...state.draft.contact, ...(draftRaw.draft.contact || {}) }, framing: { ...state.draft.framing, ...(draftRaw.draft.framing || {}) } };
       if (draftRaw.siteId && !state.siteId) state.siteId = draftRaw.siteId;
@@ -525,11 +531,11 @@ const visualFields = () => {
 };
 let previousVisual;
 
-async function syncToServerNow({ createIfMissing = false } = {}) {
+async function syncToServerNow({ createIfMissing = false, strict = false } = {}) {
   const visual = visualFields();
   const name = visual.name.trim();
   if (name.length < 2) return null;
-  const acc = await ensureServerAccount().catch(() => null);
+  const acc = await ensureServerAccount().catch(error => { if (strict) throw error; return null; });
   if (!acc) {
     setSaveStatus("local", "Guardado aquí");
     return null;
@@ -683,7 +689,7 @@ async function syncToServerNow({ createIfMissing = false } = {}) {
     return state.siteId;
   } catch (err) {
     setSaveStatus("error", "Guardado aquí");
-    if (createIfMissing) throw err;
+    if (createIfMissing || strict) throw err;
     return null;
   }
 }
@@ -1038,7 +1044,7 @@ async function publishStoreNow() {
   if (btn) { btn.disabled = true; btn.textContent = "Publicando tu página…"; }
 
   try {
-    const siteId = await syncToServer({ createIfMissing: !state.editMode });
+    const siteId = await syncToServer({ createIfMissing: !state.editMode, strict: true });
     if (!siteId || !state.account?.token) {
       if (state.editMode) throw new Error("No se pudieron guardar los cambios de tu tienda.");
       // Server doesn't allow anonymous signup and user hasn't entered a token yet
@@ -1064,9 +1070,18 @@ async function publishStoreNow() {
     renderAll();
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     toast(state.config.browser_demo ? "Tu tienda de prueba está lista en este navegador." : state.editMode ? "¡Listo! Tu vitrina ya muestra los cambios." : "¡Listo! Tu página ya está publicada.");
-  } catch {
-    state.publishError = "No se pudo publicar ahora. Revisa tu conexión e inténtalo de nuevo.";
-    if (state.editMode) toast(state.publishError);
+  } catch (error) {
+    const status = error?.status;
+    state.publishError = status === 401 ? "La sesión venció. Vuelve a entrar desde Mi negocio."
+      : status === 403 || status === 404 ? "Abre Mi negocio con la cuenta que creó esta tienda."
+      : status === 429 ? "Hay demasiadas solicitudes. Espera un minuto antes de volver a publicar."
+      : status === 409 ? "Hay cambios pendientes. Espera a que termine el guardado y vuelve a publicar."
+      : error?.code === "BUILD_FAILED" ? "El servidor no pudo generar tu página. Revisa la vista previa."
+      : status === 400 || status === 422 ? "Revisa los datos de la tienda. " + error.message.slice(0, 180)
+      : status ? "El servidor no pudo completar la publicación (HTTP " + status + ")."
+      : error instanceof TypeError && /fetch|network/i.test(error.message) ? "No se pudo contactar con el servidor de la tienda. Comprueba que la demo esté encendida."
+      : "No se pudo completar el guardado. Revisa el nombre del negocio y tu sesión.";
+    if (state.editMode) toast(state.publishError, "error");
   } finally {
     state.publishing = false;
     renderAll();
@@ -2285,6 +2300,7 @@ function renderEditProfile() {
       holidayAlertCard(d.contact, { onChange: () => scheduleServerSync() }),
       hoursEditor(d.contact, { inputId: "pf-hours", onChange: () => scheduleServerSync() }),
     ),
+    state.publishError ? h("p", { role: "alert" }, state.publishError) : null,
     h("div", { class: "edit-save-row" },
       state.fromCodia && !state.config.browser_demo && state.siteId
         ? h("a", { class: "btn-secondary", href: "/#pedidos/" + encodeURIComponent(state.siteId) }, "Caja y pedidos") : null,
@@ -3681,9 +3697,19 @@ let sellerSkus = new Map();
 async function hydrateExistingSite(siteId) {
   if (!siteId || !state.account?.token) return;
   try {
-    const s = await api("GET", `/v1/sites/${siteId}?seller_skus=1`);
+    const path = `/v1/sites/${encodeURIComponent(siteId)}?seller_skus=1`;
+    let s;
+    try {
+      s = await api("GET", path);
+    } catch (error) {
+      if (!state.codiaAccount || ![401, 403, 404].includes(error.status)) throw error;
+      // Solo se adopta la sesión de CoDIA si el servidor confirma esta tienda.
+      s = await api("GET", path, undefined, state.codiaAccount.token);
+      if (s?.id !== siteId) throw error;
+      state.account = state.codiaAccount;
+    }
+    if (s?.id !== siteId) return false;
     sellerSkus = new Map(Object.entries(s.seller_skus || {}));
-    if (!s?.id) return;
     state.siteId = s.id;
     state.slug = s.slug;
     state.published = s.status === "PUBLISHED";
@@ -3749,9 +3775,8 @@ async function hydrateExistingSite(siteId) {
       // respuesta (metadatos previos arrastrados) se descarta.
       if (pa?.configured && (!state.config.browser_demo || isDemoPayoutSummary(pa))) state.payoutSummary = pa;
     }
-    saveLocalState();
     return true;
-  } catch { return false; }
+  } catch (error) { state.loadError = error; return false; }
 }
 
 function selectEditSection(section) {
@@ -3773,9 +3798,8 @@ function selectEditSection(section) {
 }
 
 async function boot() {
-  const resumeDraft = loadLocalState();
-
   const params = new URLSearchParams(location.search);
+  const resumeDraft = loadLocalState(params.get("site"), params.get("editar") === "1" && params.get("desde") === "codia");
   const requested = STYLE_OPTIONS.find((style) => style.id === params.get("estilo"));
   if (requested && !params.has("site") && !params.has("editar")) {
     if (!resumeDraft && !state.siteId) {
@@ -3869,9 +3893,25 @@ async function boot() {
       if (Array.isArray(mine) && mine.length === 1 && mine[0]?.id) state.siteId = String(mine[0].id);
     } catch {}
   }
-  if (state.siteId && state.account?.token) {
-    await hydrateExistingSite(state.siteId);
-  } else if (state.editMode) {
+  const localProducts = resumeDraft && state.fromCodia ? state.draft.products : [];
+  const loaded = state.siteId && state.account?.token && await hydrateExistingSite(state.siteId);
+  if (state.fromCodia && paramSite && !loaded) {
+    const message = !state.account?.token || [401,403,404].includes(state.loadError?.status)
+      ? "Abre Mi negocio con la cuenta que creó esta tienda y selecciona la tienda correcta."
+      : "No se pudo cargar la tienda. Reintenta cuando el servidor esté disponible.";
+    $("#workspace").replaceChildren(h("section", { class: "step-container", role: "alert" },
+      h("p", {}, message), h("a", { class: "btn-primary", href: "/" }, "Mi negocio"),
+      h("button", { class: "btn-secondary", onclick: () => location.reload() }, "Reintentar")));
+    return;
+  }
+  if (loaded && localProducts?.length && !state.draft.products.length) {
+    if (window.confirm("Hay fichas guardadas solo en este navegador para esta tienda. ¿Quieres recuperarlas en Producto/Servicio para revisarlas antes de publicar?")) {
+      state.draft.products = localProducts;
+      state.editSection = "productos";
+      saveLocalState();
+    }
+  } else if (loaded) saveLocalState();
+  if (!loaded && state.editMode) {
     toast("Abre la edición desde tu tienda para cargar sus datos.");
   }
 

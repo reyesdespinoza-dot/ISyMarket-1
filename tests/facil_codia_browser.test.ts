@@ -19,12 +19,15 @@ test("Desde CoDIA se usa el catálogo de Modo Fácil y Guardar avanza a Cobros",
     const errors: string[] = [];
     page.on("pageerror", e => errors.push(e.message));
     // Recrear el comprobante de alta de la sesión. El sitio y el guardado usan la API de prueba.
-    await page.addInitScript(({ siteId, account, version }) => {
-      if (window !== window.top) return;
+    const other = await h.user("otratienda");
+    await page.addInitScript(({ siteId, account, version, otherToken }) => {
+      if (window !== window.top || location.pathname.startsWith("/s/")) return;
+      localStorage.setItem("ism.current", "otratienda");
+      localStorage.setItem("ism.accounts", JSON.stringify({ otratienda: { token: otherToken } }));
       localStorage.setItem("ism.consent", JSON.stringify({ version, terms: true, cookies: { essential: true } }));
       localStorage.setItem("ism.studio.v1", JSON.stringify({ account, activeSiteId: siteId }));
       sessionStorage.setItem("ism.descubre.created.v1", JSON.stringify({ siteId, answers: { what: "Pan" } }));
-    }, { siteId, account: { token: u.token, providerId }, version: CONSENT_VERSION });
+    }, { siteId, account: { token: u.token, providerId }, version: CONSENT_VERSION, otherToken: other.token });
     await page.goto(`http://127.0.0.1:${server.port}/descubre?tienda=${siteId}`);
     await page.click('.dz-created-actions a[href*="seccion=productos"]');
     await page.waitForSelector(".edit-panel .wizard-catalog-actions");
@@ -83,6 +86,15 @@ test("Desde CoDIA se usa el catálogo de Modo Fácil y Guardar avanza a Cobros",
     expect(await page.locator(".profile-style .style-grid").first().locator(".on").innerText()).toContain("Cálido");
     expect(await page.locator(".profile-style .style-grid").last().locator(".on").innerText()).toContain("Grandes");
     expect(await page.getByLabel("CP de 5 dígitos").inputValue()).toBe("06000");
+    expect(await page.evaluate(() => localStorage.getItem("ism.current"))).toBe("otratienda");
+    await page.route("**/spec", route => route.fulfill({ status: 401, json: { error: { code: "UNAUTHENTICATED" } } }), { times: 1 });
+    await page.click("#pf-save-btn");
+    await page.locator(".edit-panel [role=alert]").filter({ hasText: "La sesión venció" }).waitFor();
+    const published = page.waitForResponse(r => r.url().endsWith("/publish"));
+    await page.click("#pf-save-btn");
+    expect((await published).ok()).toBe(true);
+    await page.goto(`http://127.0.0.1:${server.port}/s/pan-sol/`);
+    expect(await page.locator("#productos").innerText()).toContain("Pan dulce");
     expect(errors).toEqual([]);
   } finally {
     await browser.close();
