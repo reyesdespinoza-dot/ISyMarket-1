@@ -216,10 +216,16 @@ test("Nodo 9: con audio bloqueado el campo anticipado queda usable <300 ms y esc
         expect(await mic.textContent()).toBe("Hablar");
         expect(await mic.isEnabled()).toBe(true);
 
-        // Escribir + confirmar manual llega a la pregunta 2 directo (sin revisión).
+        // Prefiero escribir desactiva la voz durante el resto del recorrido.
+        await page.getByRole("button", { name: "Prefiero escribir" }).click();
         await field.fill("Servicio de impresión de lonas");
         await field.press("Enter");
         await page.locator("#dz-question").filter({ hasText: "eslogan" }).waitFor();
+        await page.reload();
+        await page.getByRole("button", { name: "Activar voz" }).waitFor();
+        expect(await page.getByRole("button", { name: "Hablar", exact: true }).count()).toBe(0);
+        expect(await page.evaluate(() => Boolean((window as any).__activeRec))).toBe(false);
+        expect(await field.isEnabled()).toBe(true);
         await context.close();
       }
     }

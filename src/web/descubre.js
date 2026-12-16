@@ -369,10 +369,13 @@ async function say(text, trackId = null, { dalia = false } = {}) {
   speaking = true;
   syncDictation();
   visual.setState("speaking");
-  const track = trackId ? await codiaTrack(trackId) : dalia ? await codiaTtsTrack(text) : null;
+  const track = trackId
+    ? await codiaTrack(trackId, { bundled: trackId.startsWith("q-") })
+    : dalia ? await codiaTtsTrack(text) : null;
   if (token !== speakToken) return false;
   let played = await codiaSay(text, {
     track,
+    rate: 1.12,
     onLevel: (v) => visual.setLevel(v),
     onState: (s) => visual.setState(s),
   });
@@ -380,6 +383,7 @@ async function say(text, trackId = null, { dalia = false } = {}) {
   if (!played && track) {
     // Sin pista utilizable: síntesis dinámica de respaldo.
     played = await codiaSay(text, {
+      rate: 1.12,
       onLevel: (v) => visual.setLevel(v),
       onState: (s) => visual.setState(s),
     });
@@ -412,7 +416,7 @@ async function askCurrent() {
   }
   state.phase = "asking";
   render();
-  await sayDalia(questionSpeech(q));
+  await say(questionSpeech(q), "q-" + q.id);
   if (turn !== speakToken || state.screen !== "q" || WIZARD_QUESTIONS[state.qIndex]?.id !== q.id) return;
   // Audio bloqueado o terminado: se habilita el turno de la persona.
   state.phase = "answering";
@@ -1144,7 +1148,7 @@ function replayQuestion(q) {
     const spokenQuestion = questionSpeech({ title: state.followup });
     if (spokenQuestion) sayDalia(spokenQuestion);
   } else {
-    sayDalia(questionSpeech(q));
+    say(questionSpeech(q), "q-" + q.id);
   }
 }
 
@@ -1190,7 +1194,7 @@ function waitingAnswer(q, a) {
 }
 
 function micControls() {
-  if (!voiceSupported()) return null;
+  if (silent || !voiceSupported()) return null;
   const armed = state.voiceMode === "listen";
   return h("div", { class: "dz-mic-controls" },
     h("button", { class: `btn ${armed ? "dz-stop" : "primary"}`, type: "button",
@@ -1313,7 +1317,16 @@ function toggleNarration() {
     visual.setState("rest");
     visual.setLevel(0);
     state.voiceMode = "type";
-    if (state.phase === "asking") state.phase = "answering";
+    if (state.phase === "confirm") {
+      state.pendingAnswer = null;
+      state.confirmText = "";
+      voiceConfirmation = false;
+      state.phase = "answering";
+    } else if (state.phase === "asking") {
+      state.phase = "answering";
+    }
+  } else {
+    state.voiceMode = voiceSupported() ? "listen" : "type";
   }
   render();
   if (silent) focusAnswer();
@@ -1343,7 +1356,7 @@ function renderQuestion() {
   if (state.voiceError) panel.append(h("p", { class: "dz-qerror", role: "status" }, state.voiceError));
   const controls = micControls();
   const voiceBar = controls || h("div", { class: "dz-mic-controls" });
-  voiceBar.append(h("button", { type: "button", class: "dz-toggle-voice", onclick: toggleNarration }, silent ? "Activar voz" : "Seguir sin voz"));
+  voiceBar.append(h("button", { type: "button", class: "dz-toggle-voice", onclick: toggleNarration }, silent ? "Activar voz" : "Prefiero escribir"));
   panel.append(voiceBar);
   wrap.append(panel);
   $("#dz-app").replaceChildren(wrap);
