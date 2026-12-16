@@ -46,9 +46,15 @@ export function continuousDictation({ onText, onStatus, onError, onSpeechActivit
   let turn = null;
   let active = null;
   let restart = null;
+  let draining = null;
   const join = (parts) => parts.filter(Boolean).join(" ").trim();
 
   function pause() {
+    if (draining) {
+      const cancel = draining;
+      draining = null;
+      cancel(false);
+    }
     turn = null;
     clearTimeout(restart);
     restart = null;
@@ -86,6 +92,7 @@ export function continuousDictation({ onText, onStatus, onError, onSpeechActivit
     };
     rec.onend = () => {
       if (active !== rec) return;
+      if (draining) { draining(true); return; }
       active = null;
       onSpeechActivity?.(false);
       if (turn === session) {
@@ -103,6 +110,20 @@ export function continuousDictation({ onText, onStatus, onError, onSpeechActivit
       pause();
       turn = { key, confirmed: value.trim() };
       start();
+    },
+    finish() {
+      const rec = active;
+      if (!rec?.stop) { pause(); return Promise.resolve(true); }
+      return new Promise(resolve => {
+        const timer = setTimeout(() => draining?.(true), 450);
+        draining = (finished) => {
+          clearTimeout(timer);
+          draining = null;
+          if (finished) pause();
+          resolve(finished);
+        };
+        try { rec.stop(); } catch { draining?.(true); }
+      });
     },
     pause,
   };
@@ -308,14 +329,14 @@ export function audioReady() {
  * onState("speaking"|"rest") marca los estados del núcleo. resolve al terminar.
  * stop() cancela de inmediato (salir de la pantalla, Atrás, «Empezar de nuevo»).
  */
-export function codiaSay(text, { track = null, voice = null, rate = .94, onLevel = () => {}, onState = () => {} } = {}) {
+export function codiaSay(text, { track = null, voice = null, rate = .94, onLevel = () => {}, onState = () => {}, onPlaybackBlocked = () => {} } = {}) {
   if (track) {
-    return sayWithWav(text, track, { onLevel, onState });
+    return sayWithWav(text, track, { onLevel, onState, onPlaybackBlocked });
   }
   return sayWithSpeech(text, { voice, rate, onLevel, onState });
 }
 
-function sayWithWav(text, track, { onLevel, onState }) {
+function sayWithWav(text, track, { onLevel, onState, onPlaybackBlocked }) {
   return new Promise((resolve) => {
     let finished = false;
     let src = null;
@@ -344,7 +365,11 @@ function sayWithWav(text, track, { onLevel, onState }) {
               return res.arrayBuffer();
             })();
         if (finished) return;
-        if (!(await (unlocked ?? unlockAudio()))) { finish(false); return; }
+        if (!(await (unlocked ?? unlockAudio()))) {
+          if (!finished) onPlaybackBlocked();
+          finish(false);
+          return;
+        }
         if (finished) return;
         const buf = await audioCtx.decodeAudioData(sound);
         if (finished) return;

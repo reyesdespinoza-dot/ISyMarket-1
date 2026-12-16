@@ -129,6 +129,7 @@ let silenceTimer = 0;
 let speechActive = false;
 let speechEndedAt = null;
 let silenceAction = null;
+let finishingSpeech = false;
 let voiceConfirmation = false;
 const DIGIT_WORDS = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve"];
 
@@ -138,7 +139,7 @@ const dictation = continuousDictation({
     else if (speechActive) speechEndedAt = performance.now();
     speechActive = active;
     clearTimeout(silenceTimer);
-    if (!active && silenceAction) afterSpeech(silenceAction);
+    if (!active && silenceAction && !finishingSpeech) afterSpeech(silenceAction.action, silenceAction.interim);
   },
   onText: (text, { interim }) => {
     if (state.phase === "confirm") {
@@ -155,7 +156,7 @@ const dictation = continuousDictation({
     if (!input) return;
     const question = WIZARD_QUESTIONS[state.qIndex];
     if (question.id === "zone") {
-      if (needsHelp(text)) { afterSpeech(openAltZone); return; }
+      if (needsHelp(text)) { if (!finishingSpeech) afterSpeech(openAltZone, interim); return; }
       text = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).map(word => {
         if (/^\d+$/.test(word)) return word;
         const digit = DIGIT_WORDS.indexOf(word);
@@ -167,8 +168,8 @@ const dictation = continuousDictation({
     const transcript = $("[data-dz-transcript]");
     if (transcript) transcript.textContent = input.value || "Tu respuesta aparecerá aquí.";
     const response = input.value.trim();
-    if (response && (question.id !== "zone" || isValidCp(response))) {
-      afterSpeech(confirmSpokenAnswer);
+    if (!finishingSpeech && response && (question.id !== "zone" || isValidCp(response))) {
+      afterSpeech(confirmSpokenAnswer, interim);
     }
   },
   onStatus: setVoiceStatus,
@@ -214,22 +215,28 @@ function syncDictation() {
   }
 }
 
-function afterSpeech(action) {
+function afterSpeech(action, interim = false) {
   clearTimeout(silenceTimer);
-  silenceAction = action;
+  silenceAction = { action, interim };
   if (speechActive) return;
   const index = state.qIndex;
   const phase = state.phase;
   const submode = state.submode;
   const elapsed = speechEndedAt === null ? 0 : performance.now() - speechEndedAt;
   const remaining = Math.max(0, REPLY_SILENCE_MS - elapsed);
-  silenceTimer = setTimeout(() => {
-    if (state.voiceMode !== "listen" || state.screen !== "q" || speaking || document.hidden ||
-        state.qIndex !== index || state.phase !== phase || state.submode !== submode) return;
+  const isSameTurn = () => state.voiceMode === "listen" && state.screen === "q" && !speaking && !document.hidden &&
+    state.qIndex === index && state.phase === phase && state.submode === submode;
+  silenceTimer = setTimeout(async () => {
+    if (!isSameTurn()) return;
     silenceAction = null;
     speechActive = false;
     speechEndedAt = null;
-    dictation.pause();
+    if (interim) {
+      finishingSpeech = true;
+      const complete = await dictation.finish();
+      finishingSpeech = false;
+      if (!complete || !isSameTurn()) return;
+    } else dictation.pause();
     action();
   }, remaining);
 }
@@ -373,14 +380,16 @@ async function say(text, trackId = null, { dalia = false } = {}) {
     ? await codiaTrack(trackId, { bundled: trackId.startsWith("q-") })
     : dalia ? await codiaTtsTrack(text) : null;
   if (token !== speakToken) return false;
+  let playbackBlocked = false;
   let played = await codiaSay(text, {
     track,
+    onPlaybackBlocked: () => { playbackBlocked = true; },
     rate: 1.12,
     onLevel: (v) => visual.setLevel(v),
     onState: (s) => visual.setState(s),
   });
   if (token !== speakToken) return false;
-  if (!played && track) {
+  if (!played && track && !playbackBlocked) {
     // Sin pista utilizable: síntesis dinámica de respaldo.
     played = await codiaSay(text, {
       rate: 1.12,
@@ -769,6 +778,29 @@ function back() {
   render();
 }
 
+function revisitQuestion(index) {
+  if (state.screen !== "q" || index >= state.qIndex) return;
+  speakToken++;
+  codiaStop();
+  speaking = false;
+  dictation.pause();
+  clearTimeout(silenceTimer);
+  silenceAction = null;
+  speechActive = false;
+  speechEndedAt = null;
+  voiceConfirmation = false;
+  state.qIndex = index;
+  state.submode = null;
+  state.pendingAnswer = null;
+  state.confirmText = "";
+  state.draft = draftFor(WIZARD_QUESTIONS[index]);
+  state.choiceOverrides.clear();
+  state.examplePicks = [];
+  state.voiceError = "";
+  saveProgress();
+  askCurrent();
+}
+
 function draftFor(q) {
   const a = state.answers;
   if (q.id === "what") return a.what || "";
@@ -1121,10 +1153,17 @@ function renderChrome() {
   host.replaceChildren();
   if (state.screen === "building") return;
 
-  const dots = h("div", { class: "dz-dots", "aria-hidden": "true" });
+  const inQuestions = state.screen === "q";
+  const dots = h("div", { class: "dz-dots", role: inQuestions ? "group" : null,
+    "aria-label": inQuestions ? "Preguntas del asistente" : null, "aria-hidden": inQuestions ? null : "true" });
   WIZARD_QUESTIONS.forEach((q, i) => {
-    const cls = state.screen === "proposal" || state.screen === "building" || state.screen === "created" || i < state.qIndex ? " done" : i === state.qIndex && state.screen === "q" ? " now" : "";
-    dots.append(h("span", { class: `dz-dot${cls}` }));
+    const completed = !inQuestions || i < state.qIndex;
+    const current = inQuestions && i === state.qIndex;
+    const dot = h("span", { class: "dz-dot" + (completed ? " done" : current ? " now" : "") });
+    if (!inQuestions) { dots.append(dot); return; }
+    dots.append(h("button", { type: "button", class: "dz-step", disabled: !completed,
+      "aria-current": current ? "step" : null, "aria-label": "Pregunta " + (i + 1) + ". " + q.title,
+      onclick: () => revisitQuestion(i) }, dot));
   });
   host.append(dots);
   if (state.screen === "q") host.append(h("span", { class: "dz-count" }, `Pregunta ${state.qIndex + 1} de ${WIZARD_QUESTIONS.length}`));

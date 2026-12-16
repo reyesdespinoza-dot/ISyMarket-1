@@ -76,6 +76,14 @@ function init(cfg: { v: string; synth: "blocked" | "stalled" | "fast"; gum: "rej
     lang = ""; continuous = false; interimResults = false;
     constructor() { (window as any).__recs.push(this); }
     start() { (window as any).__activeRec = this; if (this.onstart) this.onstart(); }
+    stop() {
+      const final = (window as any).__finalOnStop;
+      if (final) {
+        this.onresult?.({ results: [{ isFinal: true, 0: { transcript: final } }] });
+        (window as any).__finalOnStop = null;
+      }
+      this.onend?.();
+    }
     abort() { if ((window as any).__activeRec === this) (window as any).__activeRec = null; }
   }
   (window as any).__recs = [];
@@ -226,6 +234,9 @@ test("Nodo 9: con audio bloqueado el campo anticipado queda usable <300 ms y esc
         expect(await page.getByRole("button", { name: "Hablar", exact: true }).count()).toBe(0);
         expect(await page.evaluate(() => Boolean((window as any).__activeRec))).toBe(false);
         expect(await field.isEnabled()).toBe(true);
+        await page.getByRole("button", { name: /^Pregunta 1\./ }).click();
+        expect(await field.inputValue()).toBe("Servicio de impresión de lonas");
+        expect(await page.getByRole("button", { name: /^Pregunta 3\./ }).isDisabled()).toBe(true);
         await context.close();
       }
     }
@@ -371,7 +382,8 @@ test("Dictado simulado: silencio, confirmación por voz y botones de respaldo", 
     await p320.evaluate(() => {
       const w = window as any;
       w.__activeRec.onspeechstart();
-      w.__dictate("Tacos al pastor");
+      w.__finalOnStop = "Tacos al pastor y gringas";
+      w.__activeRec.onresult({ results: [{ isFinal: false, 0: { transcript: "Tacos al pastor" } }] });
     });
     await p320.waitForTimeout(1100);
     expect(await p320.locator('[data-phase="confirm"]').count()).toBe(0);
@@ -380,7 +392,7 @@ test("Dictado simulado: silencio, confirmación por voz y botones de respaldo", 
       return performance.now();
     });
     await p320.locator('[data-phase="confirm"]').waitFor();
-    expect(await p320.locator(".dz-echo-text").textContent()).toContain("Tacos al pastor");
+    expect(await p320.locator(".dz-echo-text").textContent()).toContain("Tacos al pastor y gringas");
     expect((await p320.evaluate(() => performance.now())) - silenceStart).toBeGreaterThanOrEqual(950);
     await p320.screenshot({ path: `${OUT}/voz-simulada-q1-confirmar-320px.png` });
     await p320.locator("#dz-yes").click();
