@@ -1461,3 +1461,72 @@ body.edit-mode .progress-track { display: none; }
 @media (max-width: 360px) {
   .wizard-catalog-button { font-size: .85rem; padding-inline: 6px; }
 }
+
+
+/* Asistente de alta. El editor de tiendas existentes conserva sus controles. */
+body:not(.edit-mode) {
+  & .step-link { align-items: center; justify-content: center; }
+  & .step-n {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    border-radius: var(--r-pill);
+    background: var(--sunken);
+    font-size: var(--t-sm);
+    font-weight: 600;
+  }
+  & .step-link.on .step-n { background: var(--acc); color: var(--acc-fg); }
+  & #guide-overlay-host:empty { display: none; }
+  & .step-head h1 { margin: 0; }
+  & .step-container > .card-box {
+    padding: var(--s-4);
+    border-radius: var(--fc-r-card);
+    gap: var(--s-3);
+  }
+  & .step-container > .card-box > h2 {
+    margin: 0;
+    font: 600 var(--t-lg)/1.4 var(--font-ui);
+    letter-spacing: normal;
+  }
+  & :is(.market-art-grid, .wizard-photo-actions, .wizard-catalog-actions, .style-grid, .color-grid) {
+    gap: var(--s-2);
+  }
+  & :is(.market-art-grid button, .wizard-catalog-button, .wizard-photo-control button, .choice-card, .color-btn) {
+    border-radius: var(--r-md);
+    min-width: 0;
+  }
+  & :is(.market-art-grid button, .wizard-catalog-button)[aria-pressed="true"] {
+    background: var(--tint-mint);
+    border-color: var(--acc);
+  }
+  & .wizard-catalog-button {
+    padding: var(--s-3);
+    justify-content: flex-start;
+    text-align: left;
+    line-height: 1.35;
+    gap: var(--s-3);
+  }
+  & .wizard-catalog-actions + .field-help { margin: 0; }
+}
+@media (max-width: 980px) {
+  body:not(.edit-mode) {
+    & .step-nav { justify-content: space-between; margin-inline: 0; padding-inline: 0; }
+    & .hours-special-add { white-space: normal; text-align: left; max-width: 100%; }
+    & .wizard-catalog-actions { grid-auto-rows: 1fr; }
+    & .builder-col { padding-top: var(--s-3); gap: var(--s-3); }
+    & .builder-meta { row-gap: var(--s-1); }
+    & .meta-info { flex-flow: row wrap; justify-content: space-between; align-items: center; }
+    & #save-status { white-space: normal; }
+    & .meta-actions { flex-wrap: wrap; justify-content: space-between; margin-inline: -6px; }
+    & .meta-actions .text-action { padding-inline: 6px; }
+    & .step-container { gap: var(--s-4); }
+    & .progress-track { height: 4px; }
+    & .wizard-catalog-button { font-size: .875rem; padding-inline: 8px; gap: 6px; }
+    & .wizard-photo-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    & .wizard-photo-control button { padding-inline: 6px; font-size: .875rem; }
+  }
+}
+@media (max-width: 360px) {
+  body:not(.edit-mode) .step-link { padding-inline: 4px; gap: 3px; font-size: var(--t-xs); }
+}

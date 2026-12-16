@@ -1159,7 +1159,6 @@ function renderStep1() {
   return h("div", { class: "step-container" },
     h("div", { class: "step-head" },
       h("h1", { tabindex: "-1" }, "Cuéntanos de tu negocio"),
-      h("p", {}, "Escribe o dicta el nombre de tu negocio y cuéntanos a qué te dedicas."),
     ),
 
     h("div", { class: "field" },
@@ -2231,7 +2230,6 @@ function renderStep2() {
   return h("div", { class: "step-container" },
     h("div", { class: "step-head" },
       h("h1", { tabindex: "-1" }, "Elige el estilo y tus fotos"),
-      h("p", {}, "Elige una ilustración o agrega tus fotos. También puedes ajustar el estilo y los colores."),
     ),
 
     h("div", { class: "field" },
