@@ -28,7 +28,6 @@ import {
   PROHIBITED_REPLY,
   PROPOSAL_NOTE,
   PROPOSAL_TITLE,
-  PENDING_CLASSIFICATION,
   RETRY_CTA,
   SUGGEST_CHIPS_TITLE,
   SUGGESTION_TAG,
@@ -92,7 +91,6 @@ const state = {
   qIndex: 0,
   answers: newAnswers(),
   resolvedWhat: null, // corrección del giro hecha en el resumen
-  queueDecision: null, // decisión del equipo para este giro (cola de giros), si existe
   showChoices: false, // chips de giro abiertos en el resumen
   editing: null, // "name" | "what" | "slogan" | "zone" en el resumen
   editDraft: "",
@@ -256,7 +254,7 @@ function loadProgress() {
     state.qIndex = current === null ? migrateQIndex(old) : (WIZARD_QUESTIONS[old] ? old : 0);
     if (old >= 6 && readyForSummary(answers) && (answers.goals?.length || answers.goalsNote)) {
       state.screen = "proposal";
-      state.proposal = buildProposal(state.answers, state.resolvedWhat, state.queueDecision);
+      state.proposal = buildProposal(state.answers, state.resolvedWhat);
       return true;
     }
     state.screen = "q";
@@ -272,7 +270,6 @@ function resetAll() {
   state.qIndex = 0;
   state.answers = newAnswers();
   state.resolvedWhat = null;
-  state.queueDecision = null;
   state.showChoices = false;
   state.editing = null;
   state.editDraft = "";
@@ -720,20 +717,12 @@ function startBuilding() {
   dictation.pause();
   state.screen = "building";
   render();
-  void buildProposalScreen();
+  buildProposalScreen();
 }
 
-async function buildProposalScreen() {
-  // Si el equipo ya decidió este giro antes, la decisión se reutiliza aquí.
-  const what = String(state.answers.what || "").trim();
-  if (what && !state.resolvedWhat) {
-    try {
-      const d = await api("GET", `/v1/giro-resoluciones?giro=${encodeURIComponent(what)}`, undefined, null);
-      if (d && (d.category_id || d.new_label)) state.queueDecision = { categoryId: d.category_id, subcategoryId: d.subcategory_id, new_label: d.new_label };
-    } catch {}
-  }
+function buildProposalScreen() {
   if (state.screen !== "building") return;
-  state.proposal = buildProposal(state.answers, state.resolvedWhat, state.queueDecision);
+  state.proposal = buildProposal(state.answers, state.resolvedWhat);
   state.screen = "proposal";
   state.showChoices = false;
   state.editing = null;
@@ -744,7 +733,7 @@ async function buildProposalScreen() {
 function pickSuggestion(s) {
   state.resolvedWhat = { categoryId: s.categoryId, subcategoryId: s.subcategoryId || null };
   state.showChoices = false;
-  state.proposal = buildProposal(state.answers, state.resolvedWhat, state.queueDecision);
+  state.proposal = buildProposal(state.answers, state.resolvedWhat);
   saveProgress();
   render();
 }
@@ -775,22 +764,8 @@ function finishEdit() {
   state.editing = null;
   state.editError = "";
   state.zoneAlt = false;
-  state.proposal = buildProposal(state.answers, state.resolvedWhat, state.queueDecision);
+  state.proposal = buildProposal(state.answers, state.resolvedWhat);
   saveProgress();
-  render();
-}
-
-async function refreshQueueDecision() {
-  const what = String(state.answers.what || "").trim();
-  if (what) {
-    try {
-      const d = await api("GET", `/v1/giro-resoluciones?giro=${encodeURIComponent(what)}`, undefined, null);
-      if (d && (d.category_id || d.new_label)) state.queueDecision = { categoryId: d.category_id, subcategoryId: d.subcategory_id, new_label: d.new_label };
-      else state.queueDecision = null;
-    } catch {}
-  }
-  if (state.screen !== "proposal") return;
-  state.proposal = buildProposal(state.answers, state.resolvedWhat, state.queueDecision);
   render();
 }
 
@@ -810,9 +785,7 @@ function applyEdit() {
     // El giro declarado cambió: la sugerencia anterior ya no aplica. Se vuelve a
     // consultar la cola del equipo y, si no hay coincidencia clara, quedará pendiente.
     state.resolvedWhat = null;
-    state.queueDecision = null;
     finishEdit();
-    refreshQueueDecision();
     return;
   }
   if (field === "slogan") {
@@ -1046,8 +1019,6 @@ async function createMyPage() {
         if (banner) ops.push({ op: "node.set_text", node_id: "hero_main", field: "eyebrow", value: banner.slice(0, 120) });
         await api("POST", `/v1/sites/${siteId}/document/patch`, { expected_revision: doc.revision, ops }, token);
       },
-      // Cola de giros: sin clasificación clara, el giro declarado se registra asociado a la tienda.
-      giroRequest: state.proposal.suggestion ? undefined : { giro: String(state.answers.what || "").trim() },
     });
     persistHandoff(draft, siteId, slug, account);
     state.creating = false;
@@ -1533,7 +1504,7 @@ function renderProposal() {
     // Antes las líneas reemplazaban a «Cobra con CoDi vía Pey».
     if (row.v) cell.append(h("span", { class: "dz-plan-v" }, row.v));
     if (row.lines?.length) cell.append(h("div", { class: "dz-plan-lines" }, row.lines.map((l) => h("span", {}, l))));
-    if (row.note) cell.append(h("span", { class: `dz-tag${row.pending ? " pending" : ""}` }, row.note));
+    if (row.note) cell.append(h("span", { class: "dz-tag" }, row.note));
     if (!review && row.k === "Eslogan") {
       cell.append(state.editing === "slogan"
         ? renderEditBox("slogan", { maxlength: 140, "aria-label": "Editar eslogan" })
@@ -1559,7 +1530,6 @@ function renderProposal() {
     }
     if (row.k === "Giro en ISyMarket") {
       if (!review) cell.append(h("button", { class: "dz-mini-link", type: "button", onclick: () => { state.showChoices = !state.showChoices; render(); } }, "Editar clasificación"));
-      if (row.pending) cell.append(h("span", { class: "dz-plan-help" }, "Tu giro queda declarado con tus palabras y el equipo de ISyMarket lo revisará para asignarle su lugar."));
     }
     return cell;
   });
