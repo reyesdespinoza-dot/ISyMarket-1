@@ -1483,7 +1483,10 @@ body.edit-mode .progress-track { display: none; }
   body.from-codia #guide-overlay-host:empty, body.from-codia #step-counter { display: none; }
   body.from-codia .edit-navigation { margin-bottom: 0; }
   body.from-codia .step-nav { justify-content: space-between; padding-inline: 0; margin-inline: 0; }
-  body.from-codia .step-link { align-items: center; }
+  body.from-codia .step-link { align-items: center; padding-inline: 5px; }
+  @media (max-width: 380px) {
+    body.from-codia .step-link { font-size: .75rem; padding-inline: 2px; }
+  }
   body.from-codia .builder-meta {
     grid-template-areas: "info actions";
     grid-template-columns: minmax(0, 1fr) auto;

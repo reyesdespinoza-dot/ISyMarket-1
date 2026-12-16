@@ -210,7 +210,7 @@ export declare function applyProposedActionsToDraft(
   applied: string[];
   docTokens: Record<string, string>;
 };
-export declare function renderLocalPreviewHtml(draft: Record<string, unknown>): string;
+export declare function renderLocalPreviewHtml(draft: Record<string, unknown>, publishedSlug?: string | null): string;
 export declare function encodeQrMatrix(text: string): Uint8Array[];
 export declare function renderQrSvg(text: string, opts?: { size?: number; fg?: string; bg?: string; quiet?: number }): string;
 export declare function validateClabe(raw: string): {

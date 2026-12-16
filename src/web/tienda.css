@@ -296,3 +296,8 @@ body.shop button:disabled:not([aria-busy="true"]):hover { border-color: var(--li
   .gallery-img { max-height: min(64vh, 560px); }
   .gallery-thumbs { justify-content: flex-start; }
 }
+
+.shop-owner:empty { display: none; }
+.shop-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); overflow-wrap: anywhere; }
+.shop-links strong { flex-basis: 100%; }
+.shop-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--acc-ink); text-decoration: underline; }

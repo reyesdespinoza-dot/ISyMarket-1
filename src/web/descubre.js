@@ -13,7 +13,6 @@ import { hasConsent } from "./avisos.js";
 import { ZONAS_MX } from "./zonas_mx.js";
 import {
   CONTACT_ERROR,
-  CONTACT_HELP,
   CREATE_ACCOUNT_CTA,
   CREATE_CTA,
   CREATE_ERROR,
@@ -959,7 +958,8 @@ function buildSpec(draft, style) {
     palette: { bg: style.bg, surface: style.surface, text: style.text, accent: draft.accent || "#0f766e" },
     contact: {
       whatsapp: "",
-      email: "",
+      email: draft.contact?.email || "",
+      phone: draft.contact?.phone || "",
       address: String(draft.contact?.address || "").slice(0, 180),
     },
     faq: (draft.faq || []).filter((f) => f?.q && f?.a).slice(0, 6),
@@ -1071,7 +1071,9 @@ async function restoreCreated() {
     state.resolvedWhat = receipt.resolvedWhat || null;
     state.proposal = buildProposal(state.answers, state.resolvedWhat);
     const saved = JSON.parse(localStorage.getItem(FACIL_DRAFT_KEY) || "null");
-    const draft = saved?.siteId === siteId ? saved.draft : state.proposal.draft;
+    const local = saved?.siteId === siteId ? saved.draft : state.proposal.draft;
+    const draft = { ...local, ...site.spec, contact: { ...site.spec?.contact },
+      products: Array.isArray(site.products) ? site.products : [] };
     const published = site.status === "PUBLISHED";
     state.created = { siteId, slug: site.slug, account, draft, published,
       publishedUrl: published ? new URL(`./s/${encodeURIComponent(site.slug)}/`, import.meta.url).href : null,
@@ -1095,7 +1097,9 @@ async function createMyPage() {
   state.contactError = "";
   render();
   try {
-    const draft = { ...state.proposal.draft };
+    const draft = { ...state.proposal.draft, contact: { ...state.proposal.draft.contact } };
+    if (state.contact.shareEmail) draft.contact.email = state.contact.email.trim();
+    if (state.contact.sharePhone) draft.contact.phone = phoneDigits(state.contact.phone);
     if (state.config?.style_cover_art && !draft.cover_art) draft.cover_art = STYLE_COVER_ART;
     const style = STYLE_OPTIONS.find((s) => s.id === draft.theme) || STYLE_OPTIONS[0];
     // Alta idempotente (B1): un reintento retoma el mismo intento, nunca crea otra tienda.
@@ -1607,7 +1611,7 @@ function renderBuilding() {
 function codiaPreviewHtml(draft) {
   const preview = !state.created && state.config?.style_cover_art && !draft.cover_art
     ? { ...draft, cover_art: STYLE_COVER_ART } : draft;
-  return renderLocalPreviewHtml(preview).replace(
+  return renderLocalPreviewHtml(preview, state.created?.published ? state.created.slug : null).replace(
     "Agrega tu primer producto en el Paso 3 y aparecerá aquí al instante.",
     "Agrega tu primer producto en «Producto/Servicio» y aparecerá aquí al instante.",
   );
@@ -1859,7 +1863,9 @@ function renderContactBlock() {
     h("label", { class: "dz-field" }, h("span", {}, "Teléfono"),
       h("div", { class: "dz-phone-row" }, h("span", { class: "dz-phone-prefix" }, "México +52"), phoneInput),
       h("span", { class: "dz-field-error", id: "dz-phone-error", role: "alert", "aria-live": "polite" }, phoneError)),
-    h("p", { class: "dz-plan-help" }, state.config?.browser_demo ? "Usa datos ficticios. En esta demo solo se valida el formato." : CONTACT_HELP),
+    h("p", { class: "dz-plan-help" }, "Los datos de tu cuenta son privados. Elige qué mostrar en tu tienda."),
+    ...[["shareEmail", "Mostrar correo"], ["sharePhone", "Mostrar teléfono"]].map(([key, label]) =>
+      h("label", {}, h("input", { type: "checkbox", checked: !!state.contact[key], onchange: e => { state.contact[key] = e.target.checked; } }), " " + label)),
     state.contactError ? h("p", { class: "dz-plan-error", id: "dz-contact-error" }, state.contactError) : null,
   );
 }
@@ -1902,7 +1908,10 @@ function renderCreated() {
     h("a", { class: "btn primary big", href: editUrl(c.siteId) }, EDIT_CTA),
     h("a", { class: "btn ghost", href: editUrl(c.siteId, "fotos") }, EDIT_PROFILE_CTA),
     h("a", { class: "btn ghost", href: editUrl(c.siteId, "productos") }, EDIT_PRODUCTS_CTA),
+    h("a", { class: "btn ghost", href: editUrl(c.siteId, "contacto") }, "Contacto público"),
     h("a", { class: "btn ghost", href: editUrl(c.siteId, "cobro") }, EDIT_CHARGES_CTA),
+    !state.config?.browser_demo ? h("a", { class: "btn ghost", href: "/#pedidos/" + encodeURIComponent(c.siteId) }, "Caja y pedidos") : null,
+    c.published ? h("a", { class: "btn ghost", href: "/tienda/" + encodeURIComponent(c.slug), target: "_blank", rel: "noopener" }, "Ver catálogo de compra") : null,
     c.publishedUrl
       ? h("a", { class: "btn ghost", href: c.publishedUrl, target: "_blank", rel: "noopener" }, "Ver mi tienda")
       : null,
@@ -1916,7 +1925,7 @@ function renderCreated() {
     c.publishedUrl ? h("p", { class: "dz-created-url" }, h("a", { href: c.publishedUrl, target: "_blank", rel: "noopener" }, c.publishedUrl)) : null,
     h("p", { class: "dz-plan-note" }, c.published
       ? "Ya está publicada. Los cambios que hagas después se guardan como borrador antes de publicarse."
-      : "Tu tienda queda en borrador. Publícala desde «Tienda» → «Guardar cambios» cuando tenga sus datos."),
+      : "Agrega lo que vendes en Producto/Servicio y elige tu contacto público. Publica desde Perfil."),
     c.error ? h("p", { class: "dz-plan-error" }, c.error) : null,
     h("div", { class: "dz-created-preview" },
       h("div", { class: "dz-vp-seg", role: "group", "aria-label": "Vista previa en celular o computadora" },

@@ -4551,6 +4551,24 @@ async function boot() {
     fixture: "Modo prueba: cobros CoDi via Pey sintéticos, no mueven dinero. Solo para ensayar.",
     live: "Cobros reales CoDi vía pey. El dinero va del banco del comprador a la cuenta del proveedor; ISyMarket no lo custodia." }[CONFIG.payments_mode];
   adoptStudioAccounts();
+  // El enlace solo selecciona el sitio. La sesión y la API determinan el acceso.
+  const ordersId = /^#pedidos\/(sit_[a-z0-9]{26})$/i.exec(location.hash)?.[1];
+  let openTill = false;
+  if (ordersId) {
+    try {
+      const studio = JSON.parse(localStorage.getItem("ism.studio.v1") || "null")?.account;
+      const active = token() || studio?.token;
+      if (active) {
+        const response = await fetch("/v1/sites", { headers: { authorization: "Bearer " + active }, cache: "no-store" });
+        const sites = response.ok ? await response.json() : [];
+        if (sites.some(s => s.id === ordersId)) {
+          if (!token() && studio?.handle && store.accounts[studio.handle]?.token === active) store.current = studio.handle;
+          openTill = token() === active;
+        }
+      }
+    } catch { /* Sin acceso se conserva la cuenta activa. */ }
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   renderAccounts();
   const hashBrand = { "#pey": "pey", "#codi": "codi", "#pey-codi": "pey-codi" }[location.hash] || null;
   if (hashBrand) current = "brand";
@@ -4560,9 +4578,11 @@ async function boot() {
     if (location.hash !== "#comprar") history.replaceState(null, "", location.pathname + location.search + "#comprar");
     current = "stores"; loadBrowse();
   }
-  await route(current, hashBrand, { initial: true });
+  if (openTill) await route("site", ordersId, { initial: true, tab: "till" });
+  else await route(current, hashBrand, { initial: true });
+  if (ordersId && !openTill) toast("Entra con la cuenta de esta tienda para ver sus pedidos.");
   if (!hasConsent()) showConsent(resumeAfterConsent, CONFIG.payments_mode);
-  else if (canAutoVideo()) openVideo(pendingDestination());
+  else if (!ordersId && canAutoVideo()) openVideo(pendingDestination());
   refreshAccountMeta(); // etiquetas de tienda en segundo plano; no cambia la cuenta activa
 }
 window.addEventListener("hashchange", () => {

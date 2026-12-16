@@ -1143,7 +1143,7 @@ function safeImgUrl(url) {
  * Renders a deterministic, XSS-safe standalone HTML storefront preview matching ISyMarket's layout.
  * Used for instant zero-latency preview in /facil (even offline or before server sync).
  */
-export function renderLocalPreviewHtml(draft) {
+export function renderLocalPreviewHtml(draft, publishedSlug = null) {
   const style = STYLE_OPTIONS.find((s) => s.id === draft?.theme) || STYLE_OPTIONS[0];
   const accent = safeCssColor(draft?.accent, "#0f766e");
   const btnSpec = BUTTON_SIZE_OPTIONS[draft?.buttonSize] || BUTTON_SIZE_OPTIONS.md;
@@ -1160,9 +1160,14 @@ export function renderLocalPreviewHtml(draft) {
   const coverFrame = clampPhotoFraming(draft?.framing?.cover);
   const frameCss = (f) => `object-position:${f.x}% ${f.y}%;transform:scale(${f.zoom});transform-origin:${f.x}% ${f.y}%`;
   const wa = whatsappFullNumber(draft?.contact?.whatsapp || "", draft?.contact?.whatsapp_country);
+  const orderPath = typeof publishedSlug === "string" && /^[a-z0-9-]+$/.test(publishedSlug) ? "/tienda/" + publishedSlug : "";
   const waHref = wa
     ? `https://wa.me/${wa}?text=${encodeURIComponent(`Hola ${draft?.name || ""}, quiero hacer un pedido.`)}`
-    : "#contacto";
+    : "#productos";
+  const orderLink = sku => {
+    const href = orderPath ? orderPath + (sku ? "?sku=" + encodeURIComponent(sku) : "") : waHref;
+    return href.startsWith("#") ? 'href="#productos"' : `href="${escHtml(href)}" target="_blank" rel="noopener noreferrer"`;
+  };
 
   const products = (Array.isArray(draft?.products) ? draft.products : []).filter((p) => p && p.active !== false);
   const cards = products.map((p, i) => {
@@ -1174,7 +1179,7 @@ export function renderLocalPreviewHtml(draft) {
       ? `<div class="chips">${p.variants.map((v) => `<span class="chip">${escHtml(v.label)}: ${escHtml((v.options || []).join(" / "))}</span>`).join("")}</div>`
       : "";
     const pickup = p.shippable === false ? `<div class="chips"><span class="chip dash">Solo en tienda</span></div>` : "";
-    return `<article class="card"><div class="card-media">${media}</div><div class="card-body"><div class="cat">${escHtml(p.category || "Producto")}</div><h3>${escHtml(p.name)}</h3>${p.description ? `<p>${escHtml(p.description)}</p>` : ""}${vars}${pickup}<div class="card-foot"><strong>${escHtml(formatMxn(p.price_cents))}</strong><a class="btn-sm" href="${escHtml(waHref)}" target="_blank" rel="noopener noreferrer">Pedir</a></div></div></article>`;
+    return `<article class="card"><div class="card-media">${media}</div><div class="card-body"><div class="cat">${escHtml(p.category || "Producto")}</div><h3>${escHtml(p.name)}</h3>${p.description ? `<p>${escHtml(p.description)}</p>` : ""}${vars}${pickup}<div class="card-foot"><strong>${escHtml(formatMxn(p.price_cents))}</strong><a class="btn-sm" ${orderLink(p.sku)}>Pedir</a></div></div></article>`;
   }).join("\n");
 
   const faqItems = (Array.isArray(draft?.faq) ? draft.faq : [])
@@ -1184,10 +1189,11 @@ export function renderLocalPreviewHtml(draft) {
 
   const contactBits = [
     ...validDeliveryZones(draft?.contact?.delivery_zones).map(zone => "Entrega: " + escHtml((zone.radius_km ? zone.radius_km + " km desde " : "") + (zone.kind === "postal" ? "CP " : "") + zone.center)),
-    wa ? `WhatsApp: ${escHtml(wa)}` : "",
+    wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener noreferrer">WhatsApp · ${escHtml(wa)}</a>` : "",
+    draft?.contact?.phone ? `<a href="tel:${cleanWhatsAppDigits(draft.contact.phone)}">${escHtml(draft.contact.phone)}</a>` : "",
     draft?.contact?.address ? `Ubicación: ${escHtml(draft.contact.address)}` : "",
     draft?.contact?.hours ? `Horario: ${escHtml(draft.contact.hours)}` : "",
-    draft?.contact?.email ? `Correo: ${escHtml(draft.contact.email)}` : "",
+    draft?.contact?.email ? `<a href="mailto:${escHtml(encodeURIComponent(draft.contact.email).replace("%40", "@"))}">${escHtml(draft.contact.email)}</a>` : "",
   ].filter(Boolean);
 
   return `<!doctype html>
@@ -1242,13 +1248,13 @@ ${promoText ? `<div class="promo-strip" data-promo="1">${promoText}</div>` : ""}
 <main class="wrap">
   <header class="head">
     <div class="brand">${logoUrl ? `<img class="logo" src="${escHtml(logoUrl)}" alt="${name}" style="${frameCss(logoFrame)}">` : `<span class="mark">${escHtml((draft?.name?.trim() || "T").slice(0, 1).toUpperCase())}</span>`}<span>${name}</span></div>
-    <nav class="nav"><a href="#productos">Productos</a><a href="#contacto">Contacto</a><a class="btn" data-btn-size="${escHtml(draft?.buttonSize || "md")}" href="${escHtml(waHref)}" target="_blank" rel="noopener noreferrer">Hacer pedido</a></nav>
+    <nav class="nav"><a href="/#comprar" target="_blank" rel="noopener noreferrer">Comprar en ISyMarket</a><a href="#productos">Productos</a><a href="#contacto">Contacto</a><a class="btn" data-btn-size="${escHtml(draft?.buttonSize || "md")}" ${orderLink()}>Hacer pedido</a></nav>
   </header>
   <section class="hero" data-shop-hero>
     <div>
       <h1>${name}</h1>
       <p class="lead">${tagline}</p>
-      <div class="actions"><a class="btn" data-btn-size="${escHtml(draft?.buttonSize || "md")}" href="${escHtml(waHref)}" target="_blank" rel="noopener noreferrer">Hacer pedido</a><a class="btn-ghost" href="#productos">Ver productos</a></div>
+      <div class="actions"><a class="btn" data-btn-size="${escHtml(draft?.buttonSize || "md")}" ${orderLink()}>Hacer pedido</a><a class="btn-ghost" href="#productos">Ver productos</a></div>
     </div>
     ${coverUrl ? `<figure class="cover"><img src="${escHtml(coverUrl)}" alt="${name}" style="${frameCss(coverFrame)}"></figure>` : `<figure class="print-cover">${paperPrint(style.id, draft?.name, draft?.cover_art)}</figure>`}
   </section>

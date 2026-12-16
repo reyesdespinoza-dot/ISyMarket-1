@@ -1104,11 +1104,9 @@ function renderNodeHtml(
         ? `<span class="ism-logo-mark ism-logo-ascii" aria-hidden="true">${esc(spec.logo_ascii)}</span>`
         : typeof p.logo_url === "string" && p.logo_url ? `<img class="ism-logo" src="${esc(p.logo_url)}" alt="${brand}">` : `<span class="ism-logo-mark" aria-hidden="true">${esc((String(p.brand || spec.name)).slice(0, 1).toUpperCase())}</span>`;
       const cta = esc(p.cta_label || "Hacer pedido");
-      // «Comprar en ISyMarket»: salida fija de la vitrina al catálogo interno del MISMO negocio
-      // (orderPath, p.ej. /tienda/<slug>). Misma pestaña, visible al abrir la vitrina directa,
-      // sin depender del historial. Comparte destino con «Hacer pedido».
+      const directory = orderPath.replace(/\/tienda\/[^/]+$/, "/#comprar");
       const buySvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h16M5 10l1-5h12l1 5M6 10v9h12v-9M10 19v-5h4v5"/></svg>`;
-      return `<header class="ism-header" ${attrs}><div class="ism-brand">${logo}<span data-edit-field="brand">${brand}</span></div><nav class="ism-nav" aria-label="Principal"><a class="ism-buy" href="${esc(orderPath)}" target="_top">${buySvg}Comprar en ISyMarket</a><a href="#productos">Productos</a><a href="#contacto">Contacto</a><a class="ism-btn" href="${esc(orderPath)}" target="_top">${cta}</a></nav></header>`;
+      return `<header class="ism-header" ${attrs}><div class="ism-brand">${logo}<span data-edit-field="brand">${brand}</span></div><nav class="ism-nav" aria-label="Principal"><a class="ism-buy" href="${esc(directory)}" target="_top">${buySvg}Comprar en ISyMarket</a><a href="#productos">Productos</a><a href="#contacto">Contacto</a><a class="ism-btn" href="${esc(orderPath)}" target="_top">${cta}</a></nav></header>`;
     }
     case "hero": {
       const eyebrow = p.eyebrow ? `<div class="ism-eyebrow" data-edit-field="eyebrow">${esc(p.eyebrow)}</div>` : "";
@@ -1174,10 +1172,10 @@ function renderNodeHtml(
     }
     case "contact": {
       const links: string[] = [`<a class="ism-btn" href="${esc(orderPath)}" target="_top">Pedir y pagar con CoDi</a>`];
-      const wa = String(spec.contact.whatsapp || p.whatsapp || "");
-      const ph = String(spec.contact.phone || p.phone || "");
-      const em = String(spec.contact.email || p.email || "");
-      const addr = String(p.address || spec.contact.address || "");
+      const wa = String(spec.contact.whatsapp ?? p.whatsapp ?? "");
+      const ph = String(spec.contact.phone ?? p.phone ?? "");
+      const em = String(spec.contact.email ?? p.email ?? "");
+      const addr = String(spec.contact.address ?? p.address ?? "");
       const icon = (mark: string) => `<span class="ism-social-mark" aria-hidden="true">${mark}</span>`;
       if (wa) links.push(`<a class="ism-btn-ghost" href="${whatsappHref(wa)}" target="_blank" rel="noopener noreferrer">${icon("...")}WhatsApp</a>`);
       const marks = { website: "www", instagram: "@", facebook: "f", tiktok: "♪" };

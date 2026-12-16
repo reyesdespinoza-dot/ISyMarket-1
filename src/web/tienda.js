@@ -299,6 +299,43 @@ async function addStoreCover({ storefront, name }) {
     h("img", { alt: "", referrerpolicy: "no-referrer", src: src || "data:image/svg+xml;charset=utf-8," + encodeURIComponent(paperPrint(theme, name, storefront.cover_art)) }));
 }
 
+function shopContact(contact) {
+  if (!contact) return null;
+  const links = [];
+  const phone = /^\+?\d{10,13}$/;
+  if (phone.test(contact.phone)) links.push(h("a", { href: "tel:" + contact.phone }, contact.phone));
+  if (phone.test(contact.whatsapp)) {
+    const digits = contact.whatsapp.replace(/^\+/, "");
+    links.push(h("a", { href: "https://wa.me/" + (digits.length === 10 ? "52" : "") + digits, rel: "noopener noreferrer" }, "WhatsApp"));
+  }
+  if (contact.email && /^[^\s@]+@[^\s@]+$/.test(contact.email)) {
+    links.push(h("a", { href: "mailto:" + encodeURIComponent(contact.email).replace("%40", "@") }, contact.email));
+  }
+  if (contact.address) links.push(h("span", {}, contact.address));
+  return links.length ? h("section", { class: "shop-links", id: "contacto" }, h("strong", {}, "Contacto"), ...links) : null;
+}
+
+async function sellerAccess(slug, host) {
+  if (isPagesDemo) return;
+  try {
+    const handle = localStorage.getItem("ism.current");
+    const token = (handle && JSON.parse(localStorage.getItem("ism.accounts") || "{}")[handle]?.token)
+      || JSON.parse(localStorage.getItem("ism.studio.v1") || "null")?.account?.token;
+    if (!token) return;
+    const response = await fetch("/v1/sites", { headers: { authorization: "Bearer " + token }, cache: "no-store" });
+    if (!response.ok) return;
+    const site = (await response.json()).find(s => s.slug === slug);
+    if (!site || !host.isConnected) return;
+    const edit = (section, label) => h("a", {
+      href: "/facil?" + new URLSearchParams({ site: site.id, editar: "1", desde: "codia", seccion: section })
+    }, label);
+    host.append(h("nav", { class: "shop-links", "aria-label": "Administrar mi tienda" },
+      h("strong", {}, "Mi tienda"), edit("productos", "Productos y servicios"),
+      edit("contacto", "Contacto público"), edit("cobro", "Cobros"), edit("perfil", "Editar y publicar"),
+      h("a", { href: "/#pedidos/" + encodeURIComponent(site.id) }, "Caja y pedidos")));
+  } catch { /* La compra pública funciona también sin sesión. */ }
+}
+
 async function store(slug) {
   const cat = await api("GET", `/v1/public/stores/${encodeURIComponent(slug)}`);
   const products = cat.products || [];
@@ -500,17 +537,20 @@ async function store(slug) {
     } finally { setBusy(go, false); }
   }));
 
-  const sections = [];
+  const owner = h("div", { class: "shop-owner" });
+  const contact = shopContact(cat.contact);
+  const sections = [owner];
   if (products.length) {
     sections.push(h("section", { "aria-label": "Catálogo" }, ...rows));
   } else {
     sections.push(stateView({
-      heading: "Esta tienda todavía no tiene productos",
+      heading: "Aún no hay productos o servicios para pedir",
       body: [`${cat.name} aún no cargó su catálogo aquí.`],
-      hint: "Puedes ver su tienda publicada o escribirle directamente.",
-      actions: siteUrl ? [h("a", { class: "btn", href: siteUrl }, "Ver la tienda publicada")] : [],
+      hint: contact ? "Consulta el contacto de la tienda." : "Vuelve más tarde o explora otras tiendas.",
+      actions: [h("a", { class: "btn", href: directoryHref }, "Comprar en ISyMarket")],
     }));
   }
+  if (contact) sections.push(contact);
   if (preview) {
     document.title = cat.name + " · Vista previa";
     main.replaceChildren(h("p", { class: "notice notice-info" }, "Vista previa · Versión " + preview + ". Vuelve al editor para publicarla."), ...sections);
@@ -559,6 +599,7 @@ async function store(slug) {
       "Volver al pedido " + folio(pending.id) + " · " + mxn(pending.total_cents)));
   }
   main.replaceChildren(...sections);
+  void sellerAccess(slug, owner);
   refresh();
   finish();
 }

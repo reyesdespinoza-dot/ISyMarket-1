@@ -460,7 +460,7 @@ async function updatePreview() {
     if (epoch !== previewEpoch) return;
     toast("No se pudo cargar el diseño guardado. Abre el editor visual para revisarlo.");
   }
-  html ??= renderLocalPreviewHtml(draft);
+  html ??= renderLocalPreviewHtml(draft, state.published && !state.config.browser_demo ? state.slug : null);
   if ((!state.editMode || state.fromCodia) && compactPreview.matches) {
     html = html.replace("</head>", `<style>
       .wrap{padding-top:8px}
@@ -561,6 +561,7 @@ async function syncToServerNow({ createIfMissing = false } = {}) {
         accent: state.draft.accent || "#0f766e",
       },
       contact: {
+        ...state.publicLinks,
         whatsapp: whatsappFullNumber(state.draft.contact.whatsapp, state.draft.contact.whatsapp_country) || cleanWhatsAppDigits(state.draft.contact.whatsapp),
         // Teléfono fijo/de llamadas: sólo dígitos; el server lo valida en sitegen.
         phone: cleanWhatsAppDigits(state.draft.contact.phone || ""),
@@ -987,8 +988,13 @@ async function refreshPayoutAccountStatus() {
 
 async function publishStoreNow() {
   if (state.publishing) return;
-  if (wizardBatchKind) {
-    toast("Guarda o cancela el lote antes de publicar.");
+  if (wizardBatchKind || state.editingProductIdx !== null) {
+    toast("Guarda o cancela la ficha antes de publicar.");
+    return;
+  }
+  if (state.fromCodia && !state.draft.products.some(p => p.active !== false && p.price_cents > 0)) {
+    selectEditSection("productos");
+    toast("Agrega un producto o servicio con precio antes de publicar.", "error");
     return;
   }
   if (!state.editMode || state.fromCodia) {
@@ -2280,13 +2286,15 @@ function renderEditProfile() {
       hoursEditor(d.contact, { inputId: "pf-hours", onChange: () => scheduleServerSync() }),
     ),
     h("div", { class: "edit-save-row" },
+      state.fromCodia && !state.config.browser_demo && state.siteId
+        ? h("a", { class: "btn-secondary", href: "/#pedidos/" + encodeURIComponent(state.siteId) }, "Caja y pedidos") : null,
       h("button", {
         type: "button",
         class: "btn-primary",
         id: "pf-save-btn",
         disabled: state.publishing,
         onclick: publishStoreNow,
-      }, state.publishing ? "Guardando…" : "Guardar cambios"),
+      }, state.publishing ? "Guardando…" : state.fromCodia ? (state.published ? "Publicar cambios" : "Publicar mi tienda") : "Guardar cambios"),
     ),
   );
 }
@@ -3009,6 +3017,45 @@ function renderDemoPayoutCard() {
   );
 }
 
+function renderShopContact() {
+  const c = state.draft.contact;
+  const form = h("form", { class: "step-container edit-panel", onsubmit: async e => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const save = e.currentTarget.querySelector("button[type=submit]");
+    save.disabled = true;
+    const wa = cleanWhatsAppDigits(data.get("whatsapp"));
+    const parts = splitWhatsAppNumber(wa);
+    const before = state.draft.contact;
+    state.draft.contact = { ...before, phone: cleanWhatsAppDigits(data.get("phone")),
+      email: String(data.get("email")).trim(), whatsapp: parts.local, whatsapp_country: parts.country || WHATSAPP_DEFAULT_COUNTRY };
+    try {
+      const saved = await syncToServer();
+      if (!saved) throw new Error();
+      saveLocalState();
+      schedulePreview();
+      toast("Contacto guardado. Publica los cambios desde Perfil.");
+    } catch {
+      state.draft.contact = before;
+      toast("Revisa los datos de contacto e intenta de nuevo.", "error");
+    } finally { save.disabled = false; }
+  } });
+  form.append(h("div", { class: "step-head" }, h("h1", { tabindex: "-1" }, "Contacto público"),
+    h("p", {}, "Solo aparece lo que guardes aquí y publiques. Deja en blanco lo que quieras ocultar.")));
+  for (const [key, label, value] of [
+    ["phone", "Teléfono del negocio", c.phone], ["email", "Correo del negocio", c.email],
+    ["whatsapp", "WhatsApp con lada internacional", whatsappFullNumber(c.whatsapp, c.whatsapp_country)]]) {
+    const email = key === "email";
+    form.append(h("label", { class: "field" }, label, h("input", { class: "input", name: key,
+      value: value || "", type: email ? "email" : "tel", autocomplete: "off",
+      maxlength: email ? 120 : 14, pattern: email ? null : "[+]?[0-9]{10,13}",
+      title: email ? null : "Escribe de 10 a 13 dígitos sin espacios" })));
+  }
+  form.append(h("button", { type: "submit", class: "btn-primary" }, "Guardar contacto"),
+    h("button", { type: "button", class: "btn-secondary", onclick: () => selectEditSection("perfil") }, "Ir a Perfil para publicar"));
+  return form;
+}
+
 function renderEditPayment() {
   if (state.config.browser_demo) {
     // Demo estática: sin campos de CLABE/titular/Pey; solo la cuenta ficticia fija.
@@ -3368,7 +3415,7 @@ function renderStep() {
       ? renderEditProducts()
       : state.editSection === "cobro"
         ? renderEditPayment()
-        : renderEditProfile();
+        : state.editSection === "contacto" ? renderShopContact() : renderEditProfile();
     container.replaceChildren(view);
     lastRenderedStep = state.editSection;
     if (state.profileCrop) requestAnimationFrame(applyCropToStage);
@@ -3409,13 +3456,14 @@ function renderChrome() {
     const sections = [
       { id: "perfil", label: "Perfil" },
       { id: "productos", label: "Producto/Servicio" },
+      ...(state.fromCodia ? [{ id: "contacto", label: "Contacto" }] : []),
       { id: "cobro", label: "Cobros" },
     ];
     if (counter) {
       counter.textContent = "Editar";
       counter.dataset.edit = "1";
     }
-    if (announcer) announcer.textContent = "Editar: Perfil, Producto/Servicio y Cobros";
+    if (announcer) announcer.textContent = sections.map(s => s.label).join(", ");
     if (fill) fill.style.width = "100%";
     if (nav) {
       nav.replaceChildren(...sections.map((s) => h("button", {
@@ -3430,7 +3478,7 @@ function renderChrome() {
     if (prev) prev.hidden = true;
     if (next) next.hidden = true;
     const topBtn = $("#top-publish-cta");
-    if (topBtn) topBtn.textContent = "Ver mi tienda";
+    if (topBtn) topBtn.textContent = state.published ? "Ver mi tienda" : "Preparar tienda";
     const guideBtn = $("#guide-toggle-btn");
     if (guideBtn) guideBtn.hidden = true;
   } else {
@@ -3639,8 +3687,10 @@ async function hydrateExistingSite(siteId) {
     state.siteId = s.id;
     state.slug = s.slug;
     state.published = s.status === "PUBLISHED";
-    if (state.published) state.publishedUrl = publishedStoreUrl(s.slug);
+    state.publishedUrl = state.published ? publishedStoreUrl(s.slug) : null;
     const sp = s.spec || {};
+    state.publicLinks = Object.fromEntries(["website", "instagram", "facebook", "tiktok"]
+      .filter(key => sp.contact?.[key]).map(key => [key, sp.contact[key]]));
     const cover = state.config.browser_demo ? sp.cover_url || "" : "";
     // La dirección se guarda junto con el horario («calle · horario»): se separa
     // sin corromper jamás una dirección que traiga «·» adentro.
@@ -3774,6 +3824,7 @@ async function boot() {
   const paramSection = String(params.get("seccion") || "");
   // Compat: los enlaces existentes (app.js, CoDIA) todavía traen «fotos».
   if (paramSection === "fotos") state.editSection = "perfil";
+  else if (state.fromCodia && paramSection === "contacto") state.editSection = "contacto";
   else if (["perfil", "productos", "cobro"].includes(paramSection)) state.editSection = paramSection;
   if (state.editMode) state.guideOpen = false;
 
@@ -3898,7 +3949,13 @@ async function boot() {
   });
   $("#top-publish-cta")?.addEventListener("click", () => {
     if (state.editMode) {
-      const target = state.publishedUrl || (state.slug ? `/tienda/${state.slug}` : "/");
+      if (!state.published || !state.publishedUrl) {
+        if (state.editingProductIdx !== null || wizardBatchKind) return toast("Guarda o cancela la ficha antes de continuar.");
+        selectEditSection(state.draft.products.some(p => p.active !== false) ? "perfil" : "productos");
+        toast("Tu tienda está en borrador. Agrega tu catálogo y publica desde Perfil.");
+        return;
+      }
+      const target = state.publishedUrl;
       window.open(target, "_blank", "noopener");
       return;
     }

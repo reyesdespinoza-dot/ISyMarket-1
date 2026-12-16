@@ -833,9 +833,12 @@ function fileResponse(f: { mime: string; content: Uint8Array; sha256: string }, 
  * visible en la cabecera sin republish, sin tocar el snapshot y sin alterar el
  * diseño (reutiliza las variables y clases existentes de la vitrina).
  */
-function injectStoreBuyLink(html: string, slug: string): string {
-  if (/Comprar en ISyMarket/.test(html)) return html;
-  const href = `/tienda/${slug}`;
+function injectStoreBuyLink(html: string): string {
+  const href = "/#comprar";
+  // Las versiones anteriores compartían destino con Hacer pedido. Conserva la versión almacenada.
+  if (/class="ism-buy"/.test(html)) {
+    return html.replace(/(<a class="ism-buy" href=")[^"]*(")/, "$1" + href + "$2");
+  }
   const link = `<a class="ism-buy" href="${href}" target="_top" style="color:var(--color-accent,#2563eb);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:3px 8px;border-radius:8px">Comprar en ISyMarket</a>`;
   const nav = /<nav\b[^>]*class="[^"]*\bism-nav\b[^"]*"[^>]*>/i.exec(html) || /<nav\b[^>]*>/i.exec(html);
   if (nav) {
@@ -858,7 +861,7 @@ export function servePublicFile(db: DB, slug: string, path: string): Response | 
     | null;
   if (!f) return null;
   if (!/text\/html/i.test(f.mime)) return fileResponse(f);
-  const html = injectStoreBuyLink(new TextDecoder().decode(f.content), slug);
+  const html = injectStoreBuyLink(new TextDecoder().decode(f.content));
   const bytes = new TextEncoder().encode(html);
   return fileResponse({ mime: f.mime, content: bytes, sha256: sha256Hex(bytes) });
 }
@@ -994,6 +997,13 @@ export function publicCatalog(db: DB, slug: string) {
       ? { enabled: true, radius_m: s.vecinito_radius_m, capacity: s.vecinito_capacity, prep_minutes: s.vecinito_prep_minutes, hours: s.vecinito_hours ?? null }
       : { enabled: false },
     site_url: `/s/${s.slug}/`,
+    // Solo canales comerciales de la versión publicada. Nunca la cuenta ni el borrador.
+    contact: {
+      phone: snap.spec.contact?.phone || "",
+      email: snap.spec.contact?.email || "",
+      whatsapp: snap.spec.contact?.whatsapp || "",
+      address: snap.spec.contact?.address || "",
+    },
     site_version_id: snap.versionId,
     published_version: snap.n,
     currency: "MXN",
